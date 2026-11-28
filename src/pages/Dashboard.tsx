@@ -1,51 +1,110 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
-import { fmtDate, statusTone } from '../util'
+import { fmtDate, iso, daysBetween } from '../util'
+import { Card, CardHead, Stat, QuickAction, Table, Pill, Sub, Mono, ListRow, Note, Empty } from '../ui'
+import { Icon } from '../icons'
+import type { Perms, Row } from '../useRegister'
 
-type Row = Record<string, any>
-export default function Dashboard() {
+export default function Dashboard({ perms }: { perms: Perms }) {
+  const nav = useNavigate()
   const [counts, setCounts] = useState<Record<string, number>>({})
-  const [meetings, setMeetings] = useState<Row[]>([])
   const [docs, setDocs] = useState<Row[]>([])
-  const [mous, setMous] = useState<Row[]>([])
+  const [meetings, setMeetings] = useState<Row[]>([])
+  const [events, setEvents] = useState<Row[]>([])
   const [acc, setAcc] = useState<Row[]>([])
-  const today = new Date().toISOString().slice(0, 10)
+  const [mous, setMous] = useState<Row[]>([])
+  const [coms, setComs] = useState<Row[]>([])
+  const today = iso(new Date())
 
   useEffect(() => {
-    const tables = ['documents', 'policies', 'committees', 'meetings', 'accreditation', 'mous', 'events']
-    Promise.all(tables.map(t => supabase.from(t).select('*', { count: 'exact', head: true }))).then(r => {
-      const c: Record<string, number> = {}; r.forEach((x, i) => c[tables[i]] = x.count ?? 0); setCounts(c)
+    const t = ['documents', 'policies', 'committees', 'mous']
+    Promise.all(t.map(x => supabase.from(x).select('*', { count: 'exact', head: true }))).then(r => {
+      const c: Record<string, number> = {}; r.forEach((x, i) => c[t[i]] = x.count ?? 0); setCounts(c)
     })
-    supabase.from('meetings').select('*').order('meeting_date', { ascending: true }).then(({ data }) => setMeetings(data ?? []))
-    supabase.from('documents').select('*').order('doc_date', { ascending: false }).limit(6).then(({ data }) => setDocs(data ?? []))
+    supabase.from('documents').select('*').order('doc_date', { ascending: false, nullsFirst: false }).limit(6).then(({ data }) => setDocs(data ?? []))
+    supabase.from('meetings').select('*').order('meeting_date').then(({ data }) => setMeetings(data ?? []))
+    supabase.from('events').select('*').order('start_date').then(({ data }) => setEvents(data ?? []))
+    supabase.from('accreditation').select('*').order('visit_date', { ascending: false, nullsFirst: false }).then(({ data }) => setAcc(data ?? []))
     supabase.from('mous').select('*').then(({ data }) => setMous(data ?? []))
-    supabase.from('accreditation').select('*').order('visit_date', { ascending: false }).limit(5).then(({ data }) => setAcc(data ?? []))
+    supabase.from('committees').select('code,name').then(({ data }) => setComs(data ?? []))
   }, [])
 
-  const upcoming = meetings.filter(m => m.meeting_date && m.meeting_date >= today)
-  const in90 = new Date(Date.now() + 90 * 864e5).toISOString().slice(0, 10)
-  const mouAlerts = mous.filter(m => m.valid_until && m.valid_until <= in90)
-  const stats: [string, string, string][] = [['documents', 'Documents on register', '/documents'], ['policies', 'Policies & manuals', '/policies'], ['committees', 'Committees', '/committees'], ['accreditation', 'Accreditation entries', '/accreditation'], ['mous', 'MoUs', '/mous'], ['events', 'Events', '/events']]
+  const comName = (c: string) => coms.find(x => x.code === c)?.name ?? c
+  const ahead = (d?: string | null) => d && d >= today
+  const upcoming = [
+    ...meetings.filter(m => ahead(m.meeting_date)).map(m => ({ date: m.meeting_date, title: m.meeting_no ?? m.committee_code, meta: [comName(m.committee_code), m.meeting_time, m.venue].filter(Boolean).join(' · '), status: m.status, to: '/committees/' + m.committee_code })),
+    ...events.filter(e => ahead(e.end_date ?? e.start_date)).map(e => ({ date: e.start_date, title: e.title, meta: e.venue ?? '', status: e.kind, to: '/events' })),
+    ...acc.filter(a => ahead(a.visit_date)).map(a => ({ date: a.visit_date, title: `${a.body} visit · ${a.program}`, meta: a.decision ?? '', status: 'Visit', to: '/accreditation' })),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
+  const recentHeld = meetings.filter(m => m.meeting_date && m.meeting_date < today && m.status === 'Held' && !m.minutes_url)
 
-  return (
-    <div className="page">
-      <h1>Dashboard</h1><p className="sub">Registrar Secretariat · records at a glance</p>
-      <div className="grid">{stats.map(([k, l, to]) => <Link key={k} to={to} style={{ textDecoration: 'none', color: 'inherit' }}><div className="stat"><div className="n">{counts[k] ?? '–'}</div><div className="l">{l}</div></div></Link>)}</div>
-      <div className="two">
-        <div className="card"><h3>Alerts</h3>
-          {mouAlerts.length === 0 && upcoming.length === 0 && <p className="muted">Nothing due.</p>}
-          {mouAlerts.map(m => <p key={m.id}><span className={'pill ' + (m.valid_until < today ? 'red' : 'amber')}>{m.valid_until < today ? 'MoU expired' : 'MoU expiring'}</span> {m.partner} · valid until {fmtDate(m.valid_until)}{m.status ? ' · ' + m.status : ''}</p>)}
-          {upcoming.slice(0, 4).map(m => <p key={m.id}><span className="pill blue">Meeting</span> {m.meeting_no} · {fmtDate(m.meeting_date)} {m.meeting_time ?? ''} {m.venue ? '· ' + m.venue : ''}</p>)}
-        </div>
-        <div className="card"><h3>Latest on the file register</h3>
-          <table><tbody>{docs.map(d => <tr key={d.id}><td style={{ width: 110 }}>{fmtDate(d.doc_date)}</td><td>{d.title}<div className="muted">{d.ref_no ?? 'no reference yet'}</div></td><td><span className={'pill ' + statusTone(d.status)}>{d.status}</span></td></tr>)}</tbody></table>
-        </div>
+  const in90 = iso(new Date(Date.now() + 90 * 864e5))
+  const mouExpired = mous.filter(m => m.valid_until && m.valid_until < today)
+  const mouSoon = mous.filter(m => m.valid_until && m.valid_until >= today && m.valid_until <= in90)
+  const mouUnknown = mous.filter(m => !m.valid_until)
+  const awaited = acc.filter(a => /awaited|visit held/i.test(a.status ?? ''))
+  const nextUp = upcoming[0]
+
+  return <>
+    <div className="qas">
+      {perms.canWrite
+        ? <QuickAction label="Add a document" desc="Enter a letter or notification on the register" icon="plus" to="/register?new=1" />
+        : <QuickAction label="Browse documents" desc="Letters, notifications and minutes" icon="docs" to="/documents" />}
+      <QuickAction label="Issue reference no." desc="Look up the last number in the series" icon="hash" to="/register" />
+      <QuickAction label="QR verification" desc="Open a document on the register for its QR" icon="qr" to="/register" />
+      <QuickAction label="Search the records" desc="By title, reference or office" icon="search" to="/documents" />
+    </div>
+    <div className="stats">
+      <Stat label="Documents on register" value={counts.documents ?? '–'} note="Letters, notifications, incoming" icon="docs" to="/documents" />
+      <Stat label="Coming up" value={upcoming.length} note={nextUp ? 'Next: ' + fmtDate(nextUp.date) : 'Nothing scheduled'} icon="cal" to="/meetings" />
+      <Stat label="Active committees" value={counts.committees ?? '–'} note="With their own meeting numbering" icon="users" to="/committees" />
+      <Stat label="MoUs on record" value={counts.mous ?? '–'} note={mouExpired.length ? `${mouExpired.length} expired, renewal pending` : 'All within term'} icon="link" to="/mous" />
+    </div>
+    <div className="row">
+      <div className="col-main">
+        <Card><CardHead title="Recent documents" action="All documents" to="/documents" />
+          <Table head={['Document', 'Reference', 'Type']} min={560}>
+            {docs.map(d => <tr key={d.id} className="click" onClick={() => nav('/register?open=' + d.id)}>
+              <td><div className="doccell"><Icon n="file" /><div><b>{d.title}</b><Sub>{[fmtDate(d.doc_date), d.status].filter(Boolean).join(' · ')}</Sub></div></div></td>
+              <td>{d.ref_no ? <Mono>{d.ref_no}</Mono> : <span className="muted">No reference yet</span>}</td>
+              <td><Pill tone={catTone(d.category)}>{d.category ?? '—'}</Pill></td>
+            </tr>)}
+          </Table>
+          {docs.length === 0 && <Empty>No documents yet.</Empty>}
+        </Card>
+        <Card><CardHead title="Accreditation · latest" action="Journal" to="/accreditation" />
+          <Table head={['Body', 'Program', 'Decision', 'Status']} min={560}>
+            {acc.slice(0, 4).map(a => <tr key={a.id}><td><b>{a.body}</b></td><td>{a.program}<Sub>{a.visit_date ? 'Visit ' + fmtDate(a.visit_date) : ''}</Sub></td><td>{a.decision}</td><td><Pill>{a.status}</Pill></td></tr>)}
+          </Table>
+        </Card>
       </div>
-      <div className="card"><h3>Accreditation · recent</h3>
-        <table><thead><tr><th>Body</th><th>Program</th><th>Decision</th><th>Visit</th><th>Status</th></tr></thead>
-          <tbody>{acc.map(a => <tr key={a.id}><td>{a.body}</td><td>{a.program}</td><td>{a.decision}</td><td>{fmtDate(a.visit_date)}</td><td><span className={'pill ' + statusTone(a.status)}>{a.status}</span></td></tr>)}</tbody></table>
+      <div className="col-side">
+        <Card><CardHead title="Upcoming meetings and visits" action="Register" to="/meetings" />
+          {upcoming.length === 0 && <Empty>Nothing scheduled ahead.</Empty>}
+          {upcoming.map((u, i) => { const d = daysBetween(today, u.date); return <ListRow key={i} date={u.date} title={u.title} meta={u.meta} status={d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : `In ${d} days`} tone={d <= 7 ? 'red' : 'blue'} onClick={() => nav(u.to)} /> })}
+        </Card>
+        <Card><CardHead title="Needs attention" />
+          <div className="notes">
+            {mouExpired.map(m => <Note key={m.id} tone="red" icon="link" onClick={() => nav('/mous?open=' + m.id)}><strong>MoU with {short(m.partner)} expired</strong> on {fmtDate(m.valid_until)}. {m.status}.</Note>)}
+            {mouSoon.map(m => <Note key={m.id} tone="amber" icon="clock" onClick={() => nav('/mous?open=' + m.id)}><strong>MoU with {short(m.partner)}</strong> ends {fmtDate(m.valid_until)}. Plan renewal.</Note>)}
+            {recentHeld.map(m => <Note key={m.id} tone="navy" icon="docs" onClick={() => nav('/committees/' + m.committee_code)}><strong>Minutes of {m.meeting_no}</strong> (held {fmtDate(m.meeting_date)}) not yet linked.</Note>)}
+            {awaited.map(a => <Note key={a.id} tone="amber" icon="award" onClick={() => nav('/accreditation')}><strong>{a.body} · {a.program}</strong>: {a.status.toLowerCase()} (visit {fmtDate(a.visit_date)}).</Note>)}
+            {mouUnknown.length > 0 && <Note tone="grey" icon="link" onClick={() => nav('/mous')}><strong>{mouUnknown.length} MoUs</strong> have no end date on record. Check the signed copies.</Note>}
+          </div>
+        </Card>
+        <p className="muted" style={{ margin: 0 }}>Signed copies stay on Google Drive. <Link to="/documents">Search the register</Link>.</p>
       </div>
     </div>
-  )
+  </>
+}
+export function short(p: string) { const m = p.match(/\(([^)]+)\)/); return m ? m[1] : p }
+export function catTone(c?: string | null) {
+  const v = (c ?? '').toLowerCase()
+  if (v.includes('notification')) return 'blue'
+  if (v.includes('incoming')) return 'grey'
+  if (v.includes('policy')) return 'green'
+  if (v.includes('minutes') || v.includes('meeting')) return 'purple'
+  if (v.includes('letter')) return 'amber'
+  return 'grey'
 }

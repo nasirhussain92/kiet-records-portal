@@ -1,0 +1,58 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useRegister, type Perms } from '../useRegister'
+import { Card, CardHead, Btn, Pill, Mono, Sub, Table, Chip, Stat, Empty } from '../ui'
+import { Icon } from '../icons'
+import { fmtDate } from '../util'
+import { catTone } from './Dashboard'
+
+export default function FileRegister({ perms }: { perms: Perms }) {
+  const [sp, setSp] = useSearchParams()
+  const { rows, loaded, open, add, modal } = useRegister('documents', perms)
+  const [cat, setCat] = useState('All')
+  const [q, setQ] = useState('')
+
+  useEffect(() => {
+    if (!loaded) return
+    const id = sp.get('open'); const nw = sp.get('new')
+    if (id) { const r = rows.find(x => String(x.id) === id); if (r) open(r) }
+    if (nw && perms.canWrite) add({ status: 'Issued' })
+    if (id || nw) setSp({}, { replace: true })
+  }, [loaded])
+
+  const cats = ['All', ...new Set(rows.map(r => r.category).filter(Boolean))]
+  const list = useMemo(() => rows.filter(r => (cat === 'All' || r.category === cat) &&
+    (!q || [r.ref_no, r.title, r.issued_by].join(' ').toLowerCase().includes(q.toLowerCase()))), [rows, cat, q])
+  const withRef = rows.filter(r => r.ref_no).length
+  const year = String(new Date().getFullYear())
+  const thisYear = rows.filter(r => r.doc_date?.startsWith(year)).length
+
+  return <>
+    <div className="toolbar">
+      {cats.map(c => <Chip key={c} on={cat === c} onClick={() => setCat(c)}>{c}</Chip>)}
+      <div className="grow">{perms.canWrite && <Btn icon="plus" primary onClick={() => add({ status: 'Issued' })}>Add entry</Btn>}</div>
+    </div>
+    <div className="stats">
+      <Stat label="Entries on register" value={rows.length} note={`${withRef} with a reference number`} icon="hash" />
+      <Stat label={`Entries in ${year}`} value={thisYear} note="By document date" icon="cal" />
+      <Stat label="Without a reference" value={rows.length - withRef} note="Notices and drafts" icon="alert" />
+      <Stat label="QR verifiable" value={withRef} note="Public check by reference" icon="qr" />
+    </div>
+    <Card><CardHead title="File register" />
+      <label className="bigsearch" style={{ marginBottom: 12, height: 42 }}><Icon n="search" s={17} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by reference, subject or office" aria-label="Filter register" /></label>
+      <Table head={['Reference', 'Subject', 'Date', 'Issued by', 'Type', 'Status']} min={860}>
+        {list.map(r => <tr key={r.id} className="click" onClick={() => open(r)}>
+          <td style={{ maxWidth: 240 }}>{r.ref_no ? <Mono>{r.ref_no}</Mono> : <span className="muted">—</span>}</td>
+          <td><b>{r.title}</b>{r.addressed_to && <Sub>To: {r.addressed_to}</Sub>}</td>
+          <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.doc_date)}</td>
+          <td>{r.issued_by}</td>
+          <td><Pill tone={catTone(r.category)}>{r.category ?? '—'}</Pill></td>
+          <td><Pill>{r.status ?? '—'}</Pill></td>
+        </tr>)}
+      </Table>
+      {list.length === 0 && <Empty>No entries.</Empty>}
+      <p className="foot">Click an entry to see its details and download its QR verification code. Reference numbers are typed as issued; automatic numbering comes in a later phase.</p>
+    </Card>
+    {modal}
+  </>
+}

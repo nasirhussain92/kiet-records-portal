@@ -26,13 +26,13 @@ export default function Login() {
       <img src={import.meta.env.BASE_URL + 'kiet-logo.png'} alt="KIET" />
       <h2 style={{ margin: '14px 0 4px' }}>KIET Records Portal</h2>
       <p className="muted" style={{ marginTop: 0 }}>Registrar Secretariat · {mode === 'in' ? 'Sign in' : 'Create your account'}</p>
-      <label className="muted">KIET email</label>
-      <input type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@kiet.edu.pk" />
+      <label htmlFor="em">KIET email</label>
+      <input id="em" type="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="name@kiet.edu.pk" />
       <div style={{ height: 10 }} />
-      <label className="muted">Password</label>
-      <input type="password" value={pw} onChange={e => setPw(e.target.value)} required minLength={8} />
+      <label htmlFor="pw">Password</label>
+      <input id="pw" type="password" value={pw} onChange={e => setPw(e.target.value)} required minLength={8} />
       <div style={{ height: 16 }} />
-      <button className="primary" style={{ width: '100%' }} disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
+      <button className="btn primary" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>{mode === 'in' ? 'Sign in' : 'Create account'}</button>
       <p className="muted" style={{ textAlign: 'center' }}>
         {mode === 'in' ? <>First time? <a href="#" onClick={e => { e.preventDefault(); setMode('up') }}>Create an account</a></> :
           <>Already have an account? <a href="#" onClick={e => { e.preventDefault(); setMode('in') }}>Sign in</a></>}
