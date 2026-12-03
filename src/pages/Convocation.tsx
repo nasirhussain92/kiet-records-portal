@@ -83,8 +83,8 @@ export default function Convocation({ perms }: { perms: Perms }) {
       <Card><CardHead title={`Preparatory meetings · ${c.committee_code}`} to={'/committees/' + c.committee_code} action="Committee" />
         {meets.length ? meets.map(m => <ListRow key={m.id} date={m.meeting_date} title={m.meeting_no} meta={[m.meeting_time, m.venue].filter(Boolean).join(' · ')} status={m.status} tone={statusTone(m.status)} onClick={() => { location.hash = '#/meetings/' + m.id }} />) : <Empty>No meetings yet.</Empty>}
       </Card>
-      <Card><CardHead title="Key dates" />
-        {keys.map(k => <KV key={k.id} k={fmtDate(k.date_from) + (k.date_to ? ' – ' + fmtDate(k.date_to) : '')}>{k.title}{k.source && <Sub>{k.source}</Sub>}</KV>)}
+      <Card><CardHead title="Key dates" to="/calendars" action="Calendars" />
+        {keys.filter(k => k.date_from >= today && /Holiday|Religious|Examination|Academic/.test(k.kind ?? '')).slice(0, 10).map(k => <KV key={k.id} k={fmtDate(k.date_from) + (k.date_to ? ' – ' + fmtDate(k.date_to) : '')}>{k.title}{k.calendar && <Sub>{k.calendar}</Sub>}</KV>)}
       </Card>
     </div>
 

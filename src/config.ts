@@ -57,6 +57,14 @@ export const REGISTERS: Record<string, Register> = {
     { key: 'intake', label: 'Intake allowed' },
     { key: 'conditions', label: 'Conditions / next step', type: 'textarea' },
   ]},
+  key_dates: { table: 'key_dates', title: 'Calendars', subtitle: 'Academic calendar, holidays and key dates', order: 'date_from', asc: true, fields: [
+    { key: 'date_from', label: 'Date (from)', type: 'date', list: true, required: true },
+    { key: 'date_to', label: 'Date (to)', type: 'date' },
+    { key: 'title', label: 'Event', list: true, required: true },
+    { key: 'kind', label: 'Type', type: 'select', options: ['Academic', 'Examination', 'Registration', 'Meeting', 'Holiday', 'Religious', 'Other'], list: true },
+    { key: 'calendar', label: 'Calendar', type: 'select', options: ['Academic Calendar Fall 2026', 'Academic Calendar Spring 2027', 'Public & religious', 'Convocation', 'Other'], list: true },
+    { key: 'source', label: 'Source' },
+  ]},
   ref_series: { table: 'ref_series', title: 'Reference Series', subtitle: 'Number series used by the Registrar Secretariat', order: 'code', asc: true, fields: [
     { key: 'code', label: 'Code', list: true, required: true },
     { key: 'prefix', label: 'Prefix (number is added at the end)', list: true, required: true },
