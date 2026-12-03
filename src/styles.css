@@ -221,3 +221,5 @@ textarea{min-height:84px}
   .sheet{box-shadow:none;margin:0;width:auto;min-height:auto}
   .labels{padding:10mm}
 }
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}.grid2>.card{margin:0}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.cv-sel td{background:#eef2f8}

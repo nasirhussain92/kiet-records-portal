@@ -13,6 +13,7 @@ import Committee from './pages/Committee'
 import Meetings from './pages/Meetings'
 import Accreditation from './pages/Accreditation'
 import Linkages from './pages/Linkages'
+import Convocation from './pages/Convocation'
 import Events from './pages/Events'
 import Verify from './pages/Verify'
 import Users from './pages/Users'
@@ -26,7 +27,7 @@ const NAV: [string, Item[]][] = [
   ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', null], ['bell', 'Alerts', null]]],
   ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
   ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation']]],
-  ['Institution', [['cal', 'Calendars', null], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', null], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
+  ['Institution', [['cal', 'Calendars', null], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', '/convocation'], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
   ['', [['spark', 'Ask the Records', null]]],
 ]
 const TITLES: [RegExp, string, string][] = [
@@ -37,6 +38,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/qr/, 'QR Labels', 'Print verification labels for documents on the register'],
   [/^\/forms/, 'Forms', 'Forms library: fill in and print'],
   [/^\/meetings\/.+/, 'Meeting', 'Notice, agenda, attendance and minutes'],
+  [/^\/convocation/, 'Convocation', 'Dates, committees, duties and preparatory meetings'],
   [/^\/policies/, 'Policies & Manuals', 'Codebook, manuals and every individual policy, with status'],
   [/^\/committees\/.+/, 'Committee', 'Committee workspace: notification, members and meetings'],
   [/^\/committees/, 'Committees', 'Every committee, its members, meetings and minutes'],
@@ -131,6 +133,7 @@ export default function App() {
               <Route path="/forms" element={<Forms perms={perms} />} />
               <Route path="/accreditation" element={<Accreditation perms={perms} />} />
               <Route path="/mous" element={<Linkages perms={perms} />} />
+              <Route path="/convocation" element={<Convocation perms={perms} />} />
               <Route path="/events" element={<Events perms={perms} />} />
               <Route path="/users" element={perms.isAdmin ? <Users /> : <Navigate to="/" />} />
               <Route path="*" element={<Navigate to="/" />} />
