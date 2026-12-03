@@ -31,6 +31,8 @@ export default function Convocation({ perms }: { perms: Perms }) {
   const [meets, setMeets] = useState<any[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [nd, setNd] = useState('')
+  const [nl, setNl] = useState('')
   const today = iso(new Date())
 
   useEffect(() => {
@@ -45,6 +47,22 @@ export default function Convocation({ perms }: { perms: Perms }) {
 
   if (!c) return <Card><Empty>Loading convocation…</Empty></Card>
   const opts: { date: string; label?: string; note?: string }[] = (c.date_options ?? []).map((o: any) => typeof o === 'string' ? { date: o } : o)
+
+  async function saveOpts(list: any[]) {
+    const { error } = await supabase.from('convocations').update({ date_options: list }).eq('id', c.id)
+    if (!error) setC({ ...c, date_options: list }); else alert(error.message)
+  }
+  async function addOpt() {
+    if (!nd) return
+    if (opts.some(o => o.date === nd)) { alert('This date is already in the list.'); return }
+    const list = [...opts, { date: nd, label: nl.trim(), note: '' }].sort((a, b) => a.date.localeCompare(b.date))
+    await saveOpts(list); setSel(nd); setNd(''); setNl('')
+  }
+  async function delOpt(d: string) {
+    if (c.event_date === d) { alert('Undo the final date first.'); return }
+    if (!confirm(`Remove ${fmtDate(d)} from the date options?`)) return
+    await saveOpts(opts.filter(o => o.date !== d)); if (sel === d) setSel(null)
+  }
 
   async function fix(d: string | null) {
     const { error } = await supabase.from('convocations').update({ event_date: d, status: d ? 'Date fixed' : 'Planning' }).eq('id', c.id)
@@ -74,9 +92,15 @@ export default function Convocation({ perms }: { perms: Perms }) {
             <td style={{ fontSize: 13 }}>{note && <div className="muted" style={{ marginBottom: 4 }}>{note}</div>}{cl.length ? cl.map((x, i) => <div key={i}><Pill tone={x.tone}>{x.tone === 'red' ? 'Clash' : x.tone === 'amber' ? 'Close' : 'Note'}</Pill> {x.text}</div>) : !note && <span className="muted">No clash on record</span>}</td>
             <td style={{ whiteSpace: 'nowrap' }}>{c.event_date === o
               ? <><Pill tone="green">Final date</Pill>{perms.canWrite && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={e => { e.stopPropagation(); fix(null) }}>Undo</button>}</>
-              : perms.canWrite && !c.event_date && <button type="button" className="btn" title="Record this as the approved convocation date" onClick={e => { e.stopPropagation(); if (confirm(`Record ${fmtDate(o)} as the approved date of the convocation? You can undo this later.`)) fix(o) }}>Set as final date</button>}</td>
+              : perms.canWrite && <>{!c.event_date && <button type="button" className="btn" title="Record this as the approved convocation date" onClick={e => { e.stopPropagation(); if (confirm(`Record ${fmtDate(o)} as the approved date of the convocation? You can undo this later.`)) fix(o) }}>Set as final date</button>}<button type="button" className="btn" style={{ marginLeft: 6 }} title="Remove this option" onClick={e => { e.stopPropagation(); delOpt(o) }}>Remove</button></>}</td>
           </tr> })}
       </Table>
+      {perms.canWrite && <div className="toolbar" style={{ marginTop: 14 }}>
+        <b style={{ fontSize: 13.5 }}>Add another date</b>
+        <input type="date" className="input" value={nd} onChange={e => setNd(e.target.value)} />
+        <input className="input" placeholder="Label, e.g. Expo Centre offer" value={nl} onChange={e => setNl(e.target.value)} style={{ minWidth: 240 }} />
+        <button type="button" className="btn" disabled={!nd} onClick={addOpt}>Add</button>
+      </div>}
       <p className="foot">Click a row to see its timeline below; this changes nothing. "Set as final date" is only for the date approved by the President after the Expo Centre booking. Expo Centre availability decides the final choice. Clashes are checked against the key dates below; add the Academic Calendar dates there as they are notified.</p>
     </Card>
 
