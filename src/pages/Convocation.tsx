@@ -72,11 +72,12 @@ export default function Convocation({ perms }: { perms: Perms }) {
             <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(addDays(o, -40))}<Sub>{wk(addDays(o, -40))}</Sub></td>
             <td>{daysBetween(today, o)}</td>
             <td style={{ fontSize: 13 }}>{note && <div className="muted" style={{ marginBottom: 4 }}>{note}</div>}{cl.length ? cl.map((x, i) => <div key={i}><Pill tone={x.tone}>{x.tone === 'red' ? 'Clash' : x.tone === 'amber' ? 'Close' : 'Note'}</Pill> {x.text}</div>) : !note && <span className="muted">No clash on record</span>}</td>
-            <td>{c.event_date === o ? <Pill tone="green">Fixed</Pill> : perms.canWrite && <button type="button" className="btn" onClick={e => { e.stopPropagation(); fix(o) }}>Fix this date</button>}</td>
+            <td style={{ whiteSpace: 'nowrap' }}>{c.event_date === o
+              ? <><Pill tone="green">Final date</Pill>{perms.canWrite && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={e => { e.stopPropagation(); fix(null) }}>Undo</button>}</>
+              : perms.canWrite && !c.event_date && <button type="button" className="btn" title="Record this as the approved convocation date" onClick={e => { e.stopPropagation(); if (confirm(`Record ${fmtDate(o)} as the approved date of the convocation? You can undo this later.`)) fix(o) }}>Set as final date</button>}</td>
           </tr> })}
       </Table>
-      {c.event_date && perms.canWrite && <p className="foot"><a href="#" onClick={e => { e.preventDefault(); fix(null) }}>Unfix the date</a></p>}
-      <p className="foot">Expo Centre availability decides the final choice. Clashes are checked against the key dates below; add the Academic Calendar dates there as they are notified.</p>
+      <p className="foot">Click a row to see its timeline below; this changes nothing. "Set as final date" is only for the date approved by the President after the Expo Centre booking. Expo Centre availability decides the final choice. Clashes are checked against the key dates below; add the Academic Calendar dates there as they are notified.</p>
     </Card>
 
     <div className="grid2">
