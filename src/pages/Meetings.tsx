@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { useRegister, type Perms, type Row } from '../useRegister'
 import { Card, CardHead, Btn, Pill, Sub, Table, Chip, ListRow, Empty } from '../ui'
 import { fmtDate, iso, daysBetween } from '../util'
 
 export default function Meetings({ perms }: { perms: Perms }) {
-  const { rows, open, add, modal } = useRegister('meetings', perms)
+  const nav = useNavigate()
+  const { rows, add, modal } = useRegister('meetings', perms)
+  const open = (m: Row) => nav('/meetings/' + m.id)
   const [coms, setComs] = useState<Row[]>([])
   const [f, setF] = useState('All')
   useEffect(() => { supabase.from('committees').select('code,name').then(({ data }) => setComs(data ?? [])) }, [])

@@ -57,6 +57,22 @@ export const REGISTERS: Record<string, Register> = {
     { key: 'intake', label: 'Intake allowed' },
     { key: 'conditions', label: 'Conditions / next step', type: 'textarea' },
   ]},
+  ref_series: { table: 'ref_series', title: 'Reference Series', subtitle: 'Number series used by the Registrar Secretariat', order: 'code', asc: true, fields: [
+    { key: 'code', label: 'Code', list: true, required: true },
+    { key: 'prefix', label: 'Prefix (number is added at the end)', list: true, required: true },
+    { key: 'description', label: 'Used for', list: true },
+    { key: 'next_no', label: 'Next number', list: true, required: true },
+    { key: 'pad', label: 'Digits (e.g. 2 gives 09)' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ]},
+  forms: { table: 'forms', title: 'Forms', subtitle: 'Forms library', order: 'code', asc: true, fields: [
+    { key: 'code', label: 'Form code', list: true },
+    { key: 'title', label: 'Title', list: true, required: true },
+    { key: 'office', label: 'Office', list: true },
+    { key: 'description', label: 'Description', type: 'textarea' },
+    { key: 'drive_url', label: 'Google Drive link (blank form)', type: 'url' },
+    { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Withdrawn'], list: true },
+  ]},
   mous: { table: 'mous', title: 'Linkages & MoUs', subtitle: 'Agreements with universities, bodies and industry', order: 'signed_on', fields: [
     { key: 'partner', label: 'Partner', list: true, required: true },
     { key: 'scope', label: 'Scope' },

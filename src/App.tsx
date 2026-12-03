@@ -16,11 +16,15 @@ import Linkages from './pages/Linkages'
 import Events from './pages/Events'
 import Verify from './pages/Verify'
 import Users from './pages/Users'
+import Meeting from './pages/Meeting'
+import Issue from './pages/Issue'
+import QrLabels from './pages/QrLabels'
+import Forms from './pages/Forms'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
   ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', null], ['bell', 'Alerts', null]]],
-  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', null], ['hash', 'File Register', '/register']]],
+  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
   ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation']]],
   ['Institution', [['cal', 'Calendars', null], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', null], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
   ['', [['spark', 'Ask the Records', null]]],
@@ -29,6 +33,10 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/$/, 'Dashboard', ''],
   [/^\/documents/, 'Documents', 'Search across letters, notifications, minutes and incoming correspondence'],
   [/^\/register/, 'File Register', 'One place for every reference number'],
+  [/^\/issue/, 'Issue a Number', 'Reserve the next reference number and enter the document on the register'],
+  [/^\/qr/, 'QR Labels', 'Print verification labels for documents on the register'],
+  [/^\/forms/, 'Forms', 'Forms library: fill in and print'],
+  [/^\/meetings\/.+/, 'Meeting', 'Notice, agenda, attendance and minutes'],
   [/^\/policies/, 'Policies & Manuals', 'Codebook, manuals and every individual policy, with status'],
   [/^\/committees\/.+/, 'Committee', 'Committee workspace: notification, members and meetings'],
   [/^\/committees/, 'Committees', 'Every committee, its members, meetings and minutes'],
@@ -85,7 +93,7 @@ export default function App() {
         </div>
         <div className="nav">
           <h6>Administration</h6>
-          <span className="soon"><Icon n="qr" /><span>QR Labels</span><em>Soon</em></span>
+          <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink>
           {perms.isAdmin ? <NavLink to="/users"><Icon n="users" /><span>Users &amp; Roles</span></NavLink> : null}
         </div>
         <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>Signed files stay in the Secretariat&#39;s Drive. The portal keeps the index and links.</div>
@@ -117,6 +125,10 @@ export default function App() {
               <Route path="/committees" element={<Committees perms={perms} />} />
               <Route path="/committees/:code" element={<Committee perms={perms} />} />
               <Route path="/meetings" element={<Meetings perms={perms} />} />
+              <Route path="/meetings/:id" element={<Meeting perms={perms} />} />
+              <Route path="/issue" element={<Issue perms={perms} />} />
+              <Route path="/qr" element={<QrLabels />} />
+              <Route path="/forms" element={<Forms perms={perms} />} />
               <Route path="/accreditation" element={<Accreditation perms={perms} />} />
               <Route path="/mous" element={<Linkages perms={perms} />} />
               <Route path="/events" element={<Events perms={perms} />} />

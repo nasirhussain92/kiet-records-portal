@@ -30,7 +30,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
   return <>
     <div className="toolbar">
       {cats.map(c => <Chip key={c} on={cat === c} onClick={() => setCat(c)}>{c}</Chip>)}
-      <div className="grow">{perms.canWrite && <Btn icon="plus" primary onClick={() => add({ status: 'Issued' })}>Add entry</Btn>}</div>
+      <div className="grow">{perms.canWrite && <><Btn icon="hash" primary to="/issue">Issue a number</Btn><Btn icon="plus" onClick={() => add({ status: 'Issued' })}>Add an existing document</Btn></>}</div>
     </div>
     <div className="stats">
       <Stat label="Entries on register" value={rows.length} note={`${withRef} with a reference number`} icon="hash" />
@@ -51,7 +51,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
         </tr>)}
       </Table>
       {list.length === 0 && <Empty>No entries.</Empty>}
-      <p className="foot">Click an entry to see its details and download its QR verification code. Reference numbers are typed as issued; automatic numbering comes in a later phase.</p>
+      <p className="foot">Click an entry to see its details and download its QR verification code. Use “Issue a number” to reserve the next number in a series; existing documents can be entered with the number they already carry.</p>
     </Card>
     {modal}
   </>

@@ -33,7 +33,7 @@ export default function Dashboard({ perms }: { perms: Perms }) {
   const comName = (c: string) => coms.find(x => x.code === c)?.name ?? c
   const ahead = (d?: string | null) => d && d >= today
   const upcoming = [
-    ...meetings.filter(m => ahead(m.meeting_date)).map(m => ({ date: m.meeting_date, title: m.meeting_no ?? m.committee_code, meta: [comName(m.committee_code), m.meeting_time, m.venue].filter(Boolean).join(' · '), status: m.status, to: '/committees/' + m.committee_code })),
+    ...meetings.filter(m => ahead(m.meeting_date)).map(m => ({ date: m.meeting_date, title: m.meeting_no ?? m.committee_code, meta: [comName(m.committee_code), m.meeting_time, m.venue].filter(Boolean).join(' · '), status: m.status, to: '/meetings/' + m.id })),
     ...events.filter(e => ahead(e.end_date ?? e.start_date)).map(e => ({ date: e.start_date, title: e.title, meta: e.venue ?? '', status: e.kind, to: '/events' })),
     ...acc.filter(a => ahead(a.visit_date)).map(a => ({ date: a.visit_date, title: `${a.body} visit · ${a.program}`, meta: a.decision ?? '', status: 'Visit', to: '/accreditation' })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
@@ -88,7 +88,7 @@ export default function Dashboard({ perms }: { perms: Perms }) {
           <div className="notes">
             {mouExpired.map(m => <Note key={m.id} tone="red" icon="link" onClick={() => nav('/mous?open=' + m.id)}><strong>MoU with {short(m.partner)} expired</strong> on {fmtDate(m.valid_until)}. {m.status}.</Note>)}
             {mouSoon.map(m => <Note key={m.id} tone="amber" icon="clock" onClick={() => nav('/mous?open=' + m.id)}><strong>MoU with {short(m.partner)}</strong> ends {fmtDate(m.valid_until)}. Plan renewal.</Note>)}
-            {recentHeld.map(m => <Note key={m.id} tone="navy" icon="docs" onClick={() => nav('/committees/' + m.committee_code)}><strong>Minutes of {m.meeting_no}</strong> (held {fmtDate(m.meeting_date)}) not yet linked.</Note>)}
+            {recentHeld.map(m => <Note key={m.id} tone="navy" icon="docs" onClick={() => nav('/meetings/' + m.id)}><strong>Minutes of {m.meeting_no}</strong> (held {fmtDate(m.meeting_date)}) not yet linked.</Note>)}
             {awaited.map(a => <Note key={a.id} tone="amber" icon="award" onClick={() => nav('/accreditation')}><strong>{a.body} · {a.program}</strong>: {a.status.toLowerCase()} (visit {fmtDate(a.visit_date)}).</Note>)}
             {mouUnknown.length > 0 && <Note tone="grey" icon="link" onClick={() => nav('/mous')}><strong>{mouUnknown.length} MoUs</strong> have no end date on record. Check the signed copies.</Note>}
           </div>
