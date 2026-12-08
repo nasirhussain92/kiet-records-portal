@@ -3,4 +3,4 @@ import { createClient } from '@supabase/supabase-js'
 export const SUPABASE_URL = 'https://cckdbynrbjbmxuxnahil.supabase.co'
 export const SUPABASE_KEY = 'sb_publishable_VRBgdqwx6h5Uz0yUNRQklQ_RGIqpOIs'
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
-export const SITE_URL = 'https://nasirhussain92.github.io/kiet-records-portal/'
+export const SITE_URL = 'https://reg.kiet.edu.pk/'
