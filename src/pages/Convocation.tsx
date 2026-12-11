@@ -14,12 +14,12 @@ const rel = (n: number) => n === 0 ? 'Event day' : n < 0 ? `${-n} days before` :
 
 // What each candidate date runs into, from key_dates
 function clashes(date: string, keys: any[]) {
-  const ad = addDays(date, -40), out: { tone: string; text: string }[] = []
-  for (const k of keys) {
+  const out: { tone: string; text: string }[] = []
+  // Internal meetings and result deadlines do not affect the convocation; preparations go on in Ramadan
+  for (const k of keys.filter(k => k.kind !== 'Meeting' && !/result|sessional/i.test(k.title))) {
     const a = k.date_from, b = k.date_to ?? k.date_from
     if (date >= a && date <= b) out.push({ tone: 'red', text: `Falls in: ${k.title}` })
     else if (Math.abs(daysBetween(date, a)) <= 3 || Math.abs(daysBetween(date, b)) <= 3) out.push({ tone: 'amber', text: `Within 3 days of: ${k.title} (${fmtDate(a)})` })
-    else if (b >= ad && a < date && /ramadan|ramzan|eid/i.test(k.title)) { const ov = daysBetween(a > ad ? a : ad, b < date ? b : date) + 1; if (ov >= 3) out.push({ tone: 'grey', text: `Preparation period overlaps ${k.title} (${ov} days)` }) }
   }
   return out
 }
