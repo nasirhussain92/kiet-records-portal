@@ -51,7 +51,7 @@ export function useRegister(regKey: string, perms: Perms) {
     <div className="modal-bg" onClick={() => setEdit(null)}><div className="modal" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
       <div className="modal-h"><h3>{edit.id ? (canWrite ? 'Edit entry' : 'Entry') : 'New entry'}</h3><span>{reg.title}</span></div>
       <div className="form">
-        {reg.fields.map(f => <div key={f.key} className={f.type === 'textarea' || f.key === 'title' || f.key === 'name' || f.key === 'partner' ? 'full' : ''}>
+        {reg.fields.filter(f => !f.hidden).map(f => <div key={f.key} className={f.type === 'textarea' || f.key === 'title' || f.key === 'name' || f.key === 'partner' ? 'full' : ''}>
           <label htmlFor={'f-' + f.key}>{f.label}{f.required ? ' *' : ''}</label>
           {f.type === 'textarea' ? <textarea id={'f-' + f.key} disabled={!canWrite} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })} />
             : f.type === 'select' ? <select id={'f-' + f.key} disabled={!canWrite} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })}><option value="">—</option>{[...new Set([...(f.options ?? []), ...(edit[f.key] ? [edit[f.key]] : [])])].map(o => <option key={o}>{o}</option>)}</select>

@@ -22,6 +22,8 @@ import Meeting from './pages/Meeting'
 import Issue from './pages/Issue'
 import QrLabels from './pages/QrLabels'
 import Forms from './pages/Forms'
+import Navttc from './pages/Navttc'
+import { NAVTTC_USERS } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
@@ -48,6 +50,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/accreditation/, 'Accreditation Journal', 'Status, visits and decisions for every program and body'],
   [/^\/mous/, 'Linkages & MoUs', 'Agreements with universities, bodies and industry, with terms and renewal dates'],
   [/^\/events/, 'Events & Conferences', 'Conferences, seminars, workshops, guest sessions and sports'],
+  [/^\/navttc/, 'NAVTTC', 'Skills-training programs, trades and NSIS candidate lists · restricted'],
   [/^\/users/, 'Users & Roles', 'Who can sign in, and what each person can do'],
 ]
 const ROLE_LABEL: Record<string, string> = { admin: 'Administrator', editor: 'Editor', viewer: 'Viewer', none: 'Access pending' }
@@ -77,6 +80,7 @@ export default function App() {
   if (!ready) return null
   if (!session) return <Login />
 
+  const navttc = NAVTTC_USERS.includes((session.user.email ?? '').toLowerCase())
   const perms = { canWrite: role === 'admin' || role === 'editor', isAdmin: role === 'admin' }
   const [, title, subtitle] = TITLES.find(([re]) => re.test(loc.pathname)) ?? [null, 'KIET Records Portal', '']
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -97,6 +101,7 @@ export default function App() {
         </div>
         <div className="nav">
           <h6>Administration</h6>
+          {navttc ? <NavLink to="/navttc"><Icon n="shield" /><span>NAVTTC</span></NavLink> : null}
           <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink>
           {perms.isAdmin ? <NavLink to="/users"><Icon n="users" /><span>Users &amp; Roles</span></NavLink> : null}
         </div>
@@ -138,6 +143,7 @@ export default function App() {
               <Route path="/calendars" element={<Calendars perms={perms} />} />
               <Route path="/convocation" element={<Convocation perms={perms} />} />
               <Route path="/events" element={<Events perms={perms} />} />
+              <Route path="/navttc" element={navttc ? <Navttc perms={perms} /> : <Navigate to="/" />} />
               <Route path="/users" element={perms.isAdmin ? <Users /> : <Navigate to="/" />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>

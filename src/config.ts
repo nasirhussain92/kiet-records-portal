@@ -1,4 +1,7 @@
-export type Field = { key: string; label: string; type?: 'text' | 'date' | 'textarea' | 'select' | 'url'; options?: string[]; list?: boolean; required?: boolean }
+/** Only these accounts see the NAVTTC page; the database enforces the same list (can_navttc). */
+export const NAVTTC_USERS = ['nhussain@kiet.edu.pk', 'asst.registrar@kiet.edu.pk']
+
+export type Field = { key: string; label: string; type?: 'text' | 'date' | 'textarea' | 'select' | 'url'; options?: string[]; list?: boolean; required?: boolean; hidden?: boolean }
 export type Register = { table: string; title: string; subtitle: string; order: string; asc?: boolean; fields: Field[] }
 
 export const REGISTERS: Record<string, Register> = {
@@ -80,6 +83,29 @@ export const REGISTERS: Record<string, Register> = {
     { key: 'description', label: 'Description', type: 'textarea' },
     { key: 'drive_url', label: 'Google Drive link (blank form)', type: 'url' },
     { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Withdrawn'], list: true },
+  ]},
+  navttc_programs: { table: 'navttc_programs', title: 'NAVTTC programs', subtitle: 'Programs, trades and contractors by campus', order: 'id', asc: true, fields: [
+    { key: 'campus', label: 'Campus', type: 'select', options: ['Ahsanabad', 'North Nazimabad', 'Shahrah-e-Faisal'], list: true },
+    { key: 'program', label: 'Program / batch', list: true, required: true },
+    { key: 'trade', label: 'Trade', list: true },
+    { key: 'duration', label: 'Duration' },
+    { key: 'awarded_seats', label: 'Awarded seats' },
+    { key: 'contractor', label: 'Training partner / contractor' },
+    { key: 'start_date', label: 'Classes start', type: 'date' },
+    { key: 'end_date', label: 'Classes end', type: 'date' },
+    { key: 'status', label: 'Status', type: 'select', options: ['EOI submitted', 'Awarded', 'Not awarded', 'Running', 'Completed', 'Under scrutiny'], list: true },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ]},
+  navttc_candidates: { table: 'navttc_candidates', title: 'NAVTTC candidates', subtitle: 'Candidates as listed on the NSIS portal', order: 'name', asc: true, fields: [
+    { key: 'program_id', label: 'Program', hidden: true },
+    { key: 'code', label: 'NSIS code', list: true },
+    { key: 'name', label: 'Name', list: true, required: true },
+    { key: 'father_name', label: 'Father name', list: true },
+    { key: 'contact', label: 'Contact', list: true },
+    { key: 'cnic', label: 'CNIC / B-Form', list: true },
+    { key: 'status', label: 'NSIS status', type: 'select', options: ['Submission Pending', 'Applied', 'Reported', 'Enrolled', 'Dropped', 'Completed'], list: true },
+    { key: 'nts_status', label: 'NTS status', type: 'select', options: ['Passed', 'Absent', 'Failed'], list: true },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
   ]},
   mous: { table: 'mous', title: 'Linkages & MoUs', subtitle: 'Agreements with universities, bodies and industry', order: 'signed_on', fields: [
     { key: 'partner', label: 'Partner', list: true, required: true },
