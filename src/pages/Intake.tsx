@@ -51,7 +51,7 @@ export default function Intake() {
       if (up.error) throw up.error
       setPreUp(path)
       const { data, error } = await supabase.functions.invoke('intake-ai', { body: { path, mime: x.type } })
-      if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { } throw new Error(m) }
+      if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { if (/non-2xx/.test(m)) m = 'the reading service took too long or was busy. Please try again in a minute' } throw new Error(m) }
       const r = (data as any).result ?? {}
       setAi({ ...r, model: (data as any).model })
       const cats = CATS as string[]
