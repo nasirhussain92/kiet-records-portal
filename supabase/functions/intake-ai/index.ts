@@ -72,18 +72,33 @@ Context (KIET portal): ${JSON.stringify(context)}
 Use only what the document shows. Do not guess reference numbers or dates.`;
 
     const model = await pickModel();
-    const call = (thinking?: Record<string, unknown>) => fetch(`${API}/models/${model}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: b64(buf) } }, { text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
-      }),
-    });
-    // Keep thinking low: newer models take thinkingLevel, older ones thinkingBudget; fall back to the model default if neither is accepted.
-    let g = await call({ thinkingLevel: "low" });
-    if (g.status === 400) g = await call({ thinkingBudget: 512 });
-    if (g.status === 400) g = await call();
-    const gj = await g.json();
+    const data64 = b64(buf);
+    const call = async (thinking?: Record<string, unknown>) => {
+      const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 110000);
+      try {
+        const r = await fetch(`${API}/models/${model}:generateContent`, {
+          method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: data64 } }, { text: prompt }] }],
+            generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
+          }),
+        });
+        const body = await r.json();
+        console.log(`gemini ${model} ${JSON.stringify(thinking ?? {})} -> ${r.status} in ${Date.now() - t0} ms ${r.ok ? "" : JSON.stringify(body.error?.message ?? "")}`);
+        return { r, body };
+      } finally { clearTimeout(tm); }
+    };
+    // Keep thinking low: newer models take thinkingLevel, older ones thinkingBudget.
+    let res;
+    try {
+      res = await call({ thinkingLevel: "low" });
+      if (res.r.status === 400 && /think/i.test(JSON.stringify(res.body))) res = await call({ thinkingBudget: 512 });
+    } catch (e) {
+      console.log("gemini call failed: " + String(e));
+      return json({ error: (e as Error)?.name === "AbortError" ? "Gemini took too long to answer. Please try again in a minute." : "Gemini: " + String(e), model }, 504);
+    }
+    const g = res.r;
+    const gj = res.body;
     if (!g.ok) return json({ error: "Gemini: " + (gj.error?.message ?? g.statusText), model }, 502);
     const text = gj.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
     let out: any; try { out = JSON.parse(text); } catch { out = JSON.parse(text.replace(/^```json|```$/g, "")); }
