@@ -91,7 +91,9 @@ export async function applyAction(a: Row, doc: Row, p: Row, email: string): Prom
     }
     case 'link': {
       const to = Number(p.document_id ?? a.target_id)
-      const u = await supabase.from('document_links').upsert({ from_id: doc.id, to_id: to, relation: p.relation || 'related', note: p.note || null }, { onConflict: 'from_id,to_id' })
+      // Links are stored one way: from the later document to the earlier one it acts on.
+      const rev = /followed up by/i.test(p.relation ?? '')
+      const u = await supabase.from('document_links').upsert(rev ? { from_id: to, to_id: doc.id, relation: 'follow-up of', note: p.note || null } : { from_id: doc.id, to_id: to, relation: p.relation || 'related', note: p.note || null }, { onConflict: 'from_id,to_id' })
       if (u.error) throw u.error
       result = to; break
     }

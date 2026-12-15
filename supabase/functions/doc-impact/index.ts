@@ -138,7 +138,7 @@ Payload per kind (use these exact keys; dates YYYY-MM-DD):
 - notice: {title, addressed_to, body}  (an internal circular, notice or reply KIET should issue because of this document; body is a short draft in formal English, numbered paragraphs "1)." style)
 - committee_note: {committee_code, note}  (a change the committee record needs, e.g. a new member or term)
 - supersede: {target_table: "documents"|"policies", target_id}  (an existing item this document replaces or cancels)
-- link: {document_id, relation: "reply to"|"refers to"|"follow-up of"|"same subject"|"supersedes", note|null}  (an existing register entry this document is connected to)
+- link: {document_id, relation, note|null}  (an existing register entry this document is connected to). relation says what THIS document is to that one: "reply to" | "refers to" | "follow-up of" (this one came after and acts on that one) | "followed up by" (that one came after and acts on this one, e.g. a KIET circular issued because of this letter) | "same subject" | "supersedes"
 Rules:
 - Use only what the document says. Never invent dates, numbers or names. If a date is not in the document, do not propose a calendar, deadline or meeting action.
 - Do not propose something the portal already has (check key_dates, events, meetings, policies, mous, documents). If it exists but differs, report it under clashes instead.

@@ -134,7 +134,7 @@ export default function DocImpact({ canAct }: { canAct: boolean }) {
       <Card><CardHead title="Connected documents" />
         {links.length ? links.map((l, i) => <div key={i} style={{ marginBottom: 10 }}>
           <Link to={'/doc/' + l.id}><b>{l.title}</b></Link>
-          <Sub>{l.dir === 'out' ? 'This document: ' + l.relation : 'That document: ' + l.relation + ' this one'}{l.ref_no ? ' · ' + l.ref_no : ''}</Sub>
+          <Sub>{l.dir === 'out' ? 'This document: ' + l.relation + ' that one' : 'That one: ' + l.relation + ' this document'}{l.ref_no ? ' · ' + l.ref_no : ''}</Sub>
         </div>) : <Empty>None yet.</Empty>}
       </Card>
     </aside>
