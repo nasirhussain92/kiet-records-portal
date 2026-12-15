@@ -72,13 +72,17 @@ Context (KIET portal): ${JSON.stringify(context)}
 Use only what the document shows. Do not guess reference numbers or dates.`;
 
     const model = await pickModel();
-    const g = await fetch(`${API}/models/${model}:generateContent`, {
+    const call = (thinking?: Record<string, unknown>) => fetch(`${API}/models/${model}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: b64(buf) } }, { text: prompt }] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
+        generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
       }),
     });
+    // Keep thinking low: newer models take thinkingLevel, older ones thinkingBudget; fall back to the model default if neither is accepted.
+    let g = await call({ thinkingLevel: "low" });
+    if (g.status === 400) g = await call({ thinkingBudget: 512 });
+    if (g.status === 400) g = await call();
     const gj = await g.json();
     if (!g.ok) return json({ error: "Gemini: " + (gj.error?.message ?? g.statusText), model }, 502);
     const text = gj.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
