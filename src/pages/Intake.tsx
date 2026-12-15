@@ -38,7 +38,7 @@ export default function Intake() {
   useEffect(() => {
     const r = (f.ref_no ?? '').trim(); setDup(null)
     if (r.length < 4) return
-    const t = setTimeout(() => supabase.from('documents').select('id, ref_no, title, file_path, status').ilike('ref_no', r).limit(1).then(({ data }) => setDup(data?.[0] ?? null)), 400)
+    const t = setTimeout(() => supabase.from('documents').select('id, ref_no, title, file_path, status, content_text, ai_summary').ilike('ref_no', r).limit(1).then(({ data }) => setDup(data?.[0] ?? null)), 400)
     return () => clearTimeout(t)
   }, [f.ref_no])
 
@@ -81,6 +81,7 @@ export default function Intake() {
     setErr('')
     if (!file) { setErr('Choose a file to upload.'); return }
     if (!attachTo && !String(f.title).trim()) { setErr('Enter the subject of the document.'); return }
+    if (!attachTo && dup) { setErr(dup.file_path ? `${dup.ref_no} is already on the register with a file. Change the reference number if this is a different document.` : `${dup.ref_no} is already on the register. Use "Attach this file to that entry instead" above, or change the reference number if this is a different document.`); return }
     setBusy(true)
     try {
       let id = attachTo?.id
@@ -98,10 +99,19 @@ export default function Intake() {
       }
       const at = await supabase.rpc('attach_file', { p_id: id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type || null })
       if (at.error) throw at.error
+      if (attachTo && ai) {
+        const fill: Row = {}
+        if (!attachTo.content_text && ai.full_text) fill.content_text = ai.full_text
+        if (!attachTo.ai_summary && ai.summary) { fill.ai_summary = ai.summary; fill.ai_model = ai.model ?? null }
+        if (Object.keys(fill).length) await supabase.from('documents').update(fill).eq('id', id)
+      }
       setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path })
       setFile(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
       loadRecent()
-    } catch (e: any) { setErr(e?.message ?? String(e)) } finally { setBusy(false) }
+    } catch (e: any) {
+      const m = e?.message ?? String(e)
+      setErr(/documents_ref_no_key|duplicate key/.test(m) ? 'This reference number is already on the register. Attach the file to that entry, or change the reference number.' : m)
+    } finally { setBusy(false) }
   }
 
   const incoming = f.category === 'Incoming letter'
