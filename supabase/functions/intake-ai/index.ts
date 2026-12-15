@@ -25,18 +25,21 @@ async function pickModels(): Promise<string[]> {
   const plain = (n: string) => !/preview|exp|image|tts|live|audio|thinking|embedding|native|computer/.test(n);
   const lite = names.filter(n => /^gemini-[\d.]+-flash-lite$/.test(n)).sort((a, b) => ver(b) - ver(a));
   const flash = names.filter(n => /^gemini-[\d.]+-flash$/.test(n) && plain(n)).sort((a, b) => ver(b) - ver(a));
-  const list = [want, ...lite.slice(0, 1), ...flash.slice(0, 1), names.includes("gemini-flash-lite-latest") ? "gemini-flash-lite-latest" : null, "gemini-flash-latest"].filter(Boolean) as string[];
-  MODEL_CACHE = [...new Set(list)].slice(0, 3);
+  // Several candidates: when one is busy (503) the next answers; busy replies come back in 1-3 s.
+  const aliases = ["gemini-flash-lite-latest", "gemini-flash-latest"].filter(n => names.includes(n));
+  const list = [want, ...lite.slice(0, 3), ...flash.slice(0, 3), ...aliases].filter(Boolean) as string[];
+  MODEL_CACHE = [...new Set(list.length ? list : ["gemini-flash-lite-latest", "gemini-flash-latest"])].slice(0, 8);
   console.log("models available: " + names.filter(n => /flash/.test(n)).join(", ") + " | using: " + MODEL_CACHE.join(", "));
   return MODEL_CACHE;
 }
 const thinkingFor = (model: string, level: "none" | "low") =>
-  /2\.5/.test(model) ? { thinkingBudget: level === "none" ? 0 : 1024 } : { thinkingLevel: level === "none" ? "minimal" : "low" };
+  /2\.5/.test(model) ? { thinkingBudget: level === "none" ? 0 : 1024 } : { thinkingLevel: "low" };
 // One request with a time limit; on "busy"/"not found" the next model is tried, but never after a timeout
 // (Supabase stops a function after about 150 s).
 async function generate(parts: unknown[], level: "none" | "low", tag: string): Promise<{ model: string; out: any }> {
-  let last = "";
+  let last = ""; const start = Date.now();
   for (const model of await pickModels()) {
+    if (Date.now() - start > 80000) break;
     let thinking: Record<string, unknown> | null = thinkingFor(model, level);
     for (let attempt = 0; attempt < 2; attempt++) {
       const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 65000);
