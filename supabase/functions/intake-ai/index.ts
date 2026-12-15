@@ -8,9 +8,7 @@ const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: 
 const KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
-async function pickModel(): Promise<string> {
-  return Deno.env.get("GEMINI_MODEL") || "gemini-flash-latest";
-}
+const MODELS = [...new Set([Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash", "gemini-flash-latest"])];
 
 function b64(buf: ArrayBuffer) {
   const u = new Uint8Array(buf); let s = ""; const C = 0x8000;
@@ -71,32 +69,31 @@ full_text: the full readable text of the document (typed and printed text; keep 
 Context (KIET portal): ${JSON.stringify(context)}
 Use only what the document shows. Do not guess reference numbers or dates.`;
 
-    const model = await pickModel();
     const data64 = b64(buf);
-    const call = async (thinking?: Record<string, unknown>) => {
-      const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 110000);
+    const call = async (model: string) => {
+      const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 70000);
+      const thinking = /2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: "low" };
       try {
         const r = await fetch(`${API}/models/${model}:generateContent`, {
           method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: data64 } }, { text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.1, ...(thinking ? { thinkingConfig: thinking } : {}) },
+            generationConfig: { responseMimeType: "application/json", temperature: 0.1, thinkingConfig: thinking },
           }),
         });
         const body = await r.json();
-        console.log(`gemini ${model} ${JSON.stringify(thinking ?? {})} -> ${r.status} in ${Date.now() - t0} ms ${r.ok ? "" : JSON.stringify(body.error?.message ?? "")}`);
+        console.log(`gemini ${model} -> ${r.status} in ${Date.now() - t0} ms ${r.ok ? "" : JSON.stringify(body.error?.message ?? "")}`);
         return { r, body };
       } finally { clearTimeout(tm); }
     };
-    // Keep thinking low: newer models take thinkingLevel, older ones thinkingBudget.
-    let res;
-    try {
-      res = await call({ thinkingLevel: "low" });
-      if (res.r.status === 400 && /think/i.test(JSON.stringify(res.body))) res = await call({ thinkingBudget: 512 });
-    } catch (e) {
-      console.log("gemini call failed: " + String(e));
-      return json({ error: (e as Error)?.name === "AbortError" ? "Gemini took too long to answer. Please try again in a minute." : "Gemini: " + String(e), model }, 504);
+    // Fast model first; if it is busy or unavailable, try the next one.
+    let res: any = null, model = MODELS[0], lastErr = "";
+    for (const m of MODELS) {
+      model = m;
+      try { res = await call(m); } catch (e) { lastErr = String(e); console.log("gemini call failed " + m + ": " + lastErr); res = null; if (/Abort/.test(lastErr)) break; continue; }
+      if (res.r.ok || ![429, 500, 503, 404].includes(res.r.status)) break;
     }
+    if (!res) return json({ error: /Abort/.test(lastErr) ? "Gemini took too long to answer. Please try again in a minute." : "Gemini: " + lastErr, model }, 504);
     const g = res.r;
     const gj = res.body;
     if (!g.ok) return json({ error: "Gemini: " + (gj.error?.message ?? g.statusText), model }, 502);

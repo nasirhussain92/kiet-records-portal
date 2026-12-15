@@ -2,7 +2,7 @@
  *  To add a module, see MODULES.md. The only code part is the route-to-module map below. */
 /** Route prefix to module. */
 export const ROUTE_MODULE: [RegExp, string][] = [
-  [/^\/(documents|register|issue|qr)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
+  [/^\/(documents|register|issue|qr|doc\/)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
   [/^\/(meetings|committees)/, 'governance'], [/^\/accreditation/, 'accreditation'], [/^\/calendars/, 'calendars'],
   [/^\/events/, 'events'], [/^\/convocation/, 'convocation'], [/^\/mous/, 'linkages'], [/^\/navttc/, 'navttc'],
 ]

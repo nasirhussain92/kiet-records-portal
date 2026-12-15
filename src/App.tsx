@@ -24,6 +24,7 @@ import QrLabels from './pages/QrLabels'
 import Forms from './pages/Forms'
 import Navttc from './pages/Navttc'
 import Intake from './pages/Intake'
+import DocImpact from './pages/DocImpact'
 import { moduleOf } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
@@ -53,6 +54,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/events/, 'Events & Conferences', 'Conferences, seminars, workshops, guest sessions and sports'],
   [/^\/navttc/, 'NAVTTC', 'Skills-training programs, trades and NSIS candidate lists · restricted'],
   [/^\/intake/, 'Upload & Intake', 'Upload a scan or file and enter it on the File Register'],
+  [/^\/doc\//, 'What this document affects', 'Proposed updates across the portal, related documents and clashes'],
   [/^\/users/, 'Users & Roles', 'Who can sign in, and what each person can do'],
 ]
 const ROLE_LABEL: Record<string, string> = { admin: 'Administrator', editor: 'Editor', viewer: 'Viewer', none: 'Access pending' }
@@ -154,6 +156,7 @@ export default function App() {
               <Route path="/events" element={G('/events', <Events perms={P('/events')} />)} />
               <Route path="/navttc" element={G('/navttc', <Navttc perms={P('/navttc')} />)} />
               <Route path="/intake" element={G('/intake', <Intake />)} />
+              <Route path="/doc/:id" element={G('/doc/:id', <DocImpact canAct={canUpload} />)} />
               <Route path="/users" element={perms.isAdmin ? <Users /> : <Navigate to="/" />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>

@@ -1,0 +1,139 @@
+// Works out what a document on the register means for the rest of the portal:
+// proposed actions (calendar, events, meetings, policies, MoUs, accreditation, notices),
+// related documents and clashes. Nothing is changed here: proposals go to doc_actions
+// and a portal user applies or dismisses each one.
+// Secret: GEMINI_API_KEY. Optional: GEMINI_MODEL.
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
+const API = "https://generativelanguage.googleapis.com/v1beta";
+const MODELS = [Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash", "gemini-flash-latest"];
+const KINDS = ["calendar", "deadline", "event", "meeting", "policy_new", "policy_version", "mou", "accreditation", "notice", "committee_note", "supersede", "link"];
+
+function b64(buf: ArrayBuffer) {
+  const u = new Uint8Array(buf); let s = ""; const C = 0x8000;
+  for (let i = 0; i < u.length; i += C) s += String.fromCharCode(...u.subarray(i, i + C));
+  return btoa(s);
+}
+
+async function gemini(parts: unknown[]) {
+  let last = "";
+  for (const model of [...new Set(MODELS)]) {
+    const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 70000);
+    try {
+      const thinking = /2\.5/.test(model) ? { thinkingBudget: 1024 } : { thinkingLevel: "low" };
+      const r = await fetch(`${API}/models/${model}:generateContent`, {
+        method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
+        body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", temperature: 0.1, thinkingConfig: thinking } }),
+      });
+      const body = await r.json();
+      console.log(`impact ${model} -> ${r.status} in ${Date.now() - t0} ms ${r.ok ? "" : JSON.stringify(body.error?.message ?? "")}`);
+      if (r.ok) {
+        const text = body.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? "").join("") ?? "";
+        try { return { model, out: JSON.parse(text) }; } catch { return { model, out: JSON.parse(text.replace(/^```json|```$/g, "")) }; }
+      }
+      last = body.error?.message ?? r.statusText;
+      if (![429, 500, 503, 404].includes(r.status)) break;
+    } catch (e) { last = String(e); console.log("impact call failed " + model + ": " + last); if (/Abort/.test(last)) break; }
+    finally { clearTimeout(tm); }
+  }
+  throw new Error(last || "Gemini did not answer");
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    if (!KEY) return json({ error: "GEMINI_API_KEY is not set." }, 503);
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+    const ok = await userClient.rpc("can_upload");
+    if (ok.error || ok.data !== true) return json({ error: "Not allowed" }, 403);
+    const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+    const { document_id } = await req.json();
+    const d = await db.from("documents").select("*").eq("id", document_id).single();
+    if (d.error) return json({ error: "Document not found" }, 404);
+    const doc = d.data;
+
+    const today = new Date().toISOString().slice(0, 10);
+    const back = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+    const [docs, kd, ev, mt, com, pol, mou, acc, conv, links] = await Promise.all([
+      db.from("documents").select("id,ref_no,title,category,doc_date,issued_by,status,tags,link_module,link_ref").neq("id", doc.id).order("doc_date", { ascending: false, nullsFirst: false }).limit(300),
+      db.from("key_dates").select("id,date_from,date_to,title,kind,calendar").gte("date_from", back).order("date_from").limit(200),
+      db.from("events").select("id,title,kind,start_date,end_date,venue,partner").gte("start_date", back).limit(100),
+      db.from("meetings").select("id,committee_code,meeting_no,meeting_date,status").order("meeting_date", { ascending: false }).limit(60),
+      db.from("committees").select("code,name,status,chair,secretary,notification_ref"),
+      db.from("policies").select("id,title,ref_no,category,section,status,version,approved_by"),
+      db.from("mous").select("id,partner,kind,signed_on,valid_until,status"),
+      db.from("accreditation").select("id,body,program,decision,status,visit_date,letter_ref"),
+      db.from("convocations").select("id,edition,title,status,event_date,venue"),
+      db.from("doc_actions").select("kind,title,status,result_id").eq("document_id", doc.id).neq("status", "proposed"),
+    ]);
+    const portal = {
+      today, documents: docs.data ?? [], key_dates: kd.data ?? [], events: ev.data ?? [], meetings: mt.data ?? [], committees: com.data ?? [],
+      policies: pol.data ?? [], mous: mou.data ?? [], accreditation: acc.data ?? [], convocations: conv.data ?? [],
+      already_decided_for_this_document: links.data ?? [],
+    };
+    const me = { id: doc.id, ref_no: doc.ref_no, title: doc.title, category: doc.category, doc_date: doc.doc_date, received_on: doc.received_on, issued_by: doc.issued_by, addressed_to: doc.addressed_to, status: doc.status, tags: doc.tags, notes: doc.notes, summary: doc.ai_summary };
+
+    const prompt = `You are the records officer of the Registrar Secretariat, Karachi Institute of Economics and Technology (KIET), Karachi. A document has just been entered on the KIET Records Portal. Work out what it means for the rest of the portal.
+
+THE DOCUMENT (register entry): ${JSON.stringify(me)}
+${doc.content_text ? "FULL TEXT:\n" + String(doc.content_text).slice(0, 30000) : "The full text is in the attached file."}
+
+THE PORTAL AS IT STANDS NOW: ${JSON.stringify(portal)}
+
+Return ONLY JSON:
+{
+ "understanding": "3-5 plain sentences: what the document decides or asks, who must act, by when, and what in the portal it touches",
+ "actions": [ {"kind": one of ${JSON.stringify(KINDS)}, "title": short label, "reason": one sentence quoting or pointing to the part of the document that supports it, "target_id": id of an existing row when the action changes one (else null), "payload": {...} } ],
+ "clashes": [ {"title": short label, "detail": what conflicts and why, "target_table": "documents|policies|key_dates|events|meetings|mous|accreditation|committees|convocations", "target_id": id or null} ]
+}
+Payload per kind (use these exact keys; dates YYYY-MM-DD):
+- calendar: {date_from, date_to|null, title, kind: Holiday|Academic|Meeting|Examination|Registration|Religious|Deadline|Event, calendar: an existing calendar name or "Registrar Secretariat"}
+- deadline: {date_from, title}  (a date by which KIET must reply or act)
+- event: {title, kind: Seminar|Workshop|Conference|Guest session|Sports|Ceremony|Other, start_date, end_date|null, venue|null, organiser|null, partner|null, notes|null}
+- meeting: {committee_code (from committees), meeting_no|null, meeting_date, meeting_time|null, venue|null, notes|null}
+- policy_new: {title, category, section|null, status: "In force"|"Interim"|"Draft", approved_by|null, ref_no|null, notes|null}
+- policy_version: {policy_id, version, change_note, effective_from|null}
+- mou: {partner, kind|null, scope|null, signed_on|null, valid_until|null, status|null, notes|null}  (target_id set when updating an existing MoU)
+- accreditation: {body, program, decision|null, status|null, letter_ref|null, letter_date|null, visit_date|null, conditions|null}
+- notice: {title, addressed_to, body}  (an internal circular, notice or reply KIET should issue because of this document; body is a short draft in formal English, numbered paragraphs "1)." style)
+- committee_note: {committee_code, note}  (a change the committee record needs, e.g. a new member or term)
+- supersede: {target_table: "documents"|"policies", target_id}  (an existing item this document replaces or cancels)
+- link: {document_id, relation: "reply to"|"refers to"|"follow-up of"|"same subject"|"supersedes", note|null}  (an existing register entry this document is connected to)
+Rules:
+- Use only what the document says. Never invent dates, numbers or names. If a date is not in the document, do not propose a calendar, deadline or meeting action.
+- Do not propose something the portal already has (check key_dates, events, meetings, policies, mous, documents). If it exists but differs, report it under clashes instead.
+- Do not repeat anything in already_decided_for_this_document.
+- Prefer few strong actions (at most 8). An empty list is fine.
+- A clash is a real conflict: same date already taken by another event, a policy that says otherwise, an older document this one contradicts, a committee record that disagrees.`;
+
+    const parts: unknown[] = [{ text: prompt }];
+    if (!doc.content_text && doc.file_path && /pdf|image\//.test(doc.file_type ?? "")) {
+      const dl = await db.storage.from("records").download(doc.file_path);
+      if (!dl.error) parts.unshift({ inline_data: { mime_type: doc.file_type, data: b64(await dl.data.arrayBuffer()) } });
+    }
+    const { model, out } = await gemini(parts);
+
+    const rows: any[] = [];
+    for (const a of (out.actions ?? []).slice(0, 8)) {
+      if (!KINDS.includes(a.kind)) continue;
+      const p = a.payload ?? {};
+      const tt = a.kind === "supersede" ? p.target_table : a.kind === "link" ? "documents" : a.kind === "mou" && a.target_id ? "mous" : a.kind === "policy_version" ? "policies" : null;
+      const tid = a.kind === "supersede" ? p.target_id : a.kind === "link" ? p.document_id : a.kind === "policy_version" ? p.policy_id : a.target_id ?? null;
+      rows.push({ document_id: doc.id, kind: a.kind, severity: "action", title: String(a.title ?? a.kind).slice(0, 300), reason: a.reason ?? null, payload: p, target_table: tt, target_id: tid ?? null });
+    }
+    for (const c of (out.clashes ?? []).slice(0, 6)) {
+      rows.push({ document_id: doc.id, kind: "clash", severity: "clash", title: String(c.title ?? "Clash").slice(0, 300), reason: c.detail ?? null, payload: {}, target_table: c.target_table ?? null, target_id: c.target_id ?? null });
+    }
+    await db.from("doc_actions").delete().eq("document_id", doc.id).eq("status", "proposed");
+    if (rows.length) { const ins = await db.from("doc_actions").insert(rows); if (ins.error) return json({ error: ins.error.message }, 500); }
+    await db.from("documents").update({ impact_summary: out.understanding ?? null, impact_at: new Date().toISOString() }).eq("id", doc.id);
+    return json({ ok: true, model, understanding: out.understanding, count: rows.length });
+  } catch (e) {
+    return json({ error: String((e as Error)?.message ?? e) }, 500);
+  }
+});
