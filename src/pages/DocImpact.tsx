@@ -6,6 +6,7 @@ import { fmtDate } from '../util'
 import { openFile } from '../files'
 import { KIND_LABEL, applyAction, dismissAction, whereTo } from '../impact'
 import type { Row } from '../useRegister'
+import { WriteUp } from '../WriteUp'
 
 const long = (k: string) => /body|note|notes|change_note|scope|conditions/.test(k)
 const isDate = (k: string) => /date|_from$|_on$|until/.test(k) && k !== 'calendar'
@@ -33,7 +34,7 @@ function ActionCard({ a, doc, canAct, email, onDone }: { a: Row; doc: Row; canAc
     {a.reason && <p style={{ margin: '4px 0 0', lineHeight: 1.5 }}>{a.reason}</p>}
     {keys.length > 0 && a.severity !== 'clash' && (edit && !done
       ? <div className="form" style={{ marginTop: 10 }}>{keys.map(k => <div key={k} className={long(k) ? 'full' : ''}><label htmlFor={`p${a.id}${k}`}>{label(k)}</label>
-          {long(k) ? <textarea id={`p${a.id}${k}`} rows={k === 'body' ? 8 : 3} value={p[k] ?? ''} onChange={e => setP({ ...p, [k]: e.target.value })} />
+          {long(k) ? <><textarea id={`p${a.id}${k}`} rows={k === 'body' ? 8 : 3} value={p[k] ?? ''} onChange={e => setP({ ...p, [k]: e.target.value })} /><WriteUp kind={k === 'body' ? 'letter' : 'general'} value={p[k] ?? ''} context={{ document: doc.title, ref: doc.ref_no }} onUse={t => setP({ ...p, [k]: t })} /></>
             : <input id={`p${a.id}${k}`} type={isDate(k) ? 'date' : 'text'} value={p[k] ?? ''} onChange={e => setP({ ...p, [k]: e.target.value })} />}</div>)}</div>
       : <div style={{ marginTop: 8, fontSize: 14 }}>{keys.filter(k => p[k] !== null && p[k] !== '').map(k => <div key={k} style={{ display: 'flex', gap: 8 }}><span className="muted" style={{ minWidth: 110 }}>{label(k)}</span><span style={{ whiteSpace: 'pre-wrap' }}>{isDate(k) ? fmtDate(p[k]) : String(p[k])}</span></div>)}</div>)}
     {err && <div className="msg err">{err}</div>}

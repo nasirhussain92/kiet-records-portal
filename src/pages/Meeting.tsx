@@ -5,6 +5,7 @@ import type { Perms, Row } from '../useRegister'
 import { Card, CardHead, Btn, Pill, Mono, KV, Empty, Chip } from '../ui'
 import { Icon } from '../icons'
 import { fmtDate } from '../util'
+import { WriteUp } from '../WriteUp'
 import { NoticeSheet, MinutesSheet, PrintBar, ordinal } from '../print'
 
 type Tab = 'notice' | 'minutes'
@@ -102,7 +103,8 @@ export default function Meeting({ perms }: { perms: Perms }) {
           {agenda.length === 0 && <Empty>No agenda items yet.</Empty>}
           {agenda.map((a, i) => <div key={i} className="ag">
             <span className="ag-n">{i + 1}</span>
-            <textarea aria-label={'Agenda item ' + (i + 1)} disabled={ro} value={a.title} rows={2} onChange={e => setAgenda(agenda.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} />
+            <div style={{ flex: 1 }}><textarea aria-label={'Agenda item ' + (i + 1)} disabled={ro} value={a.title} rows={2} onChange={e => setAgenda(agenda.map((x, j) => j === i ? { ...x, title: e.target.value } : x))} />
+              <WriteUp disabled={ro} kind="agenda" value={a.title} context={{ committee: c.name }} onUse={t => setAgenda(agenda.map((x, j) => j === i ? { ...x, title: t } : x))} /></div>
             {!ro && <div className="ag-b">
               <button type="button" className="iconbtn sm" title="Move up" aria-label="Move up" disabled={i === 0} onClick={() => { const a2 = [...agenda];[a2[i - 1], a2[i]] = [a2[i], a2[i - 1]]; setAgenda(a2) }}>↑</button>
               <button type="button" className="iconbtn sm" title="Remove" aria-label="Remove item" onClick={() => setAgenda(agenda.filter((_, j) => j !== i))}>×</button>
@@ -122,6 +124,7 @@ export default function Meeting({ perms }: { perms: Perms }) {
           <label className="fl">Note shown with the meeting (optional)<input disabled={ro} value={m.notes ?? ''} placeholder="e.g. 1st preparatory meeting" onChange={e => set({ notes: e.target.value })} /></label>
           <label className="fl">Date of the notice<input type="date" disabled={ro} value={m.notice_date ?? ''} onChange={e => set({ notice_date: e.target.value })} /></label>
           <label className="fl">Additional paragraph (optional, e.g. postponement)<textarea disabled={ro} rows={3} value={m.notice_note ?? ''} onChange={e => set({ notice_note: e.target.value })} /></label>
+          <WriteUp disabled={ro} kind="notice" value={m.notice_note ?? ''} context={{ committee: c.name, meeting: m.meeting_no, date: m.meeting_date, time: m.meeting_time, venue: m.venue }} onUse={t => set({ notice_note: t })} />
           <label className="fl">Reference No.<input disabled={ro} value={m.notice_ref ?? ''} placeholder={series ? series.prefix + '…' : 'Type the reference'} onChange={e => set({ notice_ref: e.target.value })} /></label>
           {series && !m.notice_ref && perms.canWrite && <Btn icon="hash" onClick={issueNoticeRef}>Issue next number: {series.prefix}{String(series.next_no).padStart(series.pad, '0')}</Btn>}
           {m.notice_ref && <p className="muted" style={{ margin: '4px 0 0' }}>On the register as <Mono>{m.notice_ref}</Mono></p>}
@@ -144,7 +147,9 @@ export default function Meeting({ perms }: { perms: Perms }) {
           {mins.map((x, i) => <Card key={i}><CardHead title={`Agenda Item No. ${i + 1}`} />
             <p style={{ marginTop: 0, fontWeight: 600 }}>{x.item}</p>
             <label className="fl">Discussion (one paragraph per line; numbered when printed)<textarea disabled={ro} rows={4} value={x.discussion} onChange={e => set({ minutes: mins.map((y, j) => j === i ? { ...y, discussion: e.target.value } : y) })} /></label>
+            <WriteUp disabled={ro} kind="discussion" value={x.discussion ?? ''} context={{ committee: c.name, meeting: m.meeting_no, agenda_item: x.item, chaired_by: m.chaired_by || c.chair, members_present: att.filter(a => ['Present', 'In attendance'].includes(a.status)).map(a => a.name + (a.role ? ', ' + a.role : '')) }} onUse={t => set({ minutes: mins.map((y, j) => j === i ? { ...y, discussion: t } : y) })} />
             <label className="fl">Decision<textarea disabled={ro} rows={2} value={x.decision} placeholder="Resolved that …" onChange={e => set({ minutes: mins.map((y, j) => j === i ? { ...y, decision: e.target.value } : y) })} /></label>
+            <WriteUp disabled={ro} kind="decision" value={x.decision ?? ''} context={{ committee: c.name, agenda_item: x.item, discussion: x.discussion }} onUse={t => set({ minutes: mins.map((y, j) => j === i ? { ...y, decision: t } : y) })} />
           </Card>)}
         </>}
       </div>

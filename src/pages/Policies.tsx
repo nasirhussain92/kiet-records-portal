@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { WriteUp } from '../WriteUp'
 import { supabase } from '../supabase'
 import { useRegister, type Perms, type Row } from '../useRegister'
 import { Card, CardHead, Btn, Pill, Mono, Sub, Table, Empty, KV, Timeline } from '../ui'
@@ -83,7 +84,7 @@ export default function Policies({ perms }: { perms: Perms }) {
         <div><label htmlFor="p-v">Version</label><input id="p-v" value={pub.version} onChange={e => setPub({ ...pub, version: e.target.value })} /></div>
         <div><label htmlFor="p-e">In force from</label><input id="p-e" type="date" value={pub.effective} onChange={e => setPub({ ...pub, effective: e.target.value })} /></div>
         <div className="full"><label htmlFor="p-u">Drive link of the approved text</label><input id="p-u" value={pub.url} onChange={e => setPub({ ...pub, url: e.target.value })} /></div>
-        <div className="full"><label htmlFor="p-n">What changed / approval</label><textarea id="p-n" value={pub.note} placeholder="e.g. Adopted by the Academic Council, Resolution No. AC-56/43" onChange={e => setPub({ ...pub, note: e.target.value })} /></div>
+        <div className="full"><label htmlFor="p-n">What changed / approval</label><textarea id="p-n" value={pub.note} placeholder="e.g. Adopted by the Academic Council, Resolution No. AC-56/43" onChange={e => setPub({ ...pub, note: e.target.value })} /><WriteUp kind="general" value={pub.note} context={{ field: "What changed / approval of a policy version" }} onUse={t => setPub({ ...pub, note: t })} /></div>
       </div>
       <p className="muted">The policy is marked In force, placed at this section of the book, and this version is added to its history.</p>
       {err && <div className="msg err">{err}</div>}

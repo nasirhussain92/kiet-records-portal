@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
+import { WriteUp } from './WriteUp'
 import { supabase, SITE_URL } from './supabase'
 import { REGISTERS } from './config'
 
@@ -53,7 +54,7 @@ export function useRegister(regKey: string, perms: Perms) {
       <div className="form">
         {reg.fields.filter(f => !f.hidden).map(f => <div key={f.key} className={f.type === 'textarea' || f.key === 'title' || f.key === 'name' || f.key === 'partner' ? 'full' : ''}>
           <label htmlFor={'f-' + f.key}>{f.label}{f.required ? ' *' : ''}</label>
-          {f.type === 'textarea' ? <textarea id={'f-' + f.key} disabled={!canWrite} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })} />
+          {f.type === 'textarea' ? <><textarea id={'f-' + f.key} disabled={!canWrite} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })} /><WriteUp disabled={!canWrite} kind="general" value={edit[f.key] ?? ''} context={{ register: reg.title, field: f.label, title: edit.title ?? edit.name ?? edit.partner }} onUse={t => setEdit({ ...edit, [f.key]: t })} /></>
             : f.type === 'select' ? <select id={'f-' + f.key} disabled={!canWrite} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })}><option value="">—</option>{[...new Set([...(f.options ?? []), ...(edit[f.key] ? [edit[f.key]] : [])])].map(o => <option key={o}>{o}</option>)}</select>
               : <input id={'f-' + f.key} disabled={!canWrite} type={f.type === 'date' ? 'date' : 'text'} value={edit[f.key] ?? ''} onChange={e => setEdit({ ...edit, [f.key]: e.target.value })} />}
           {f.type === 'url' && edit[f.key] && <a href={edit[f.key]} target="_blank" rel="noreferrer" className="muted">Open link</a>}
