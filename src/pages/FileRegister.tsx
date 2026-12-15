@@ -5,6 +5,7 @@ import { Card, CardHead, Btn, Pill, Mono, Sub, Table, Chip, Stat, Empty } from '
 import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
+import { openFile } from '../files'
 
 export default function FileRegister({ perms }: { perms: Perms }) {
   const [sp, setSp] = useSearchParams()
@@ -30,7 +31,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
   return <>
     <div className="toolbar">
       {cats.map(c => <Chip key={c} on={cat === c} onClick={() => setCat(c)}>{c}</Chip>)}
-      <div className="grow">{perms.canWrite && <><Btn icon="hash" primary to="/issue">Issue a number</Btn><Btn icon="plus" onClick={() => add({ status: 'Issued' })}>Add an existing document</Btn></>}</div>
+      <div className="grow">{perms.canWrite && <><Btn icon="upload" primary to="/intake">Upload</Btn><Btn icon="hash" to="/issue">Issue a number</Btn><Btn icon="plus" onClick={() => add({ status: 'Issued' })}>Add an existing document</Btn></>}</div>
     </div>
     <div className="stats">
       <Stat label="Entries on register" value={rows.length} note={`${withRef} with a reference number`} icon="hash" />
@@ -40,7 +41,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
     </div>
     <Card><CardHead title="File register" />
       <label className="bigsearch" style={{ marginBottom: 12, height: 42 }}><Icon n="search" s={17} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by reference, subject or office" aria-label="Filter register" /></label>
-      <Table head={['Reference', 'Subject', 'Date', 'Issued by', 'Type', 'Status']} min={860}>
+      <Table head={['Reference', 'Subject', 'Date', 'Issued by', 'Type', 'Status', 'File']} min={900}>
         {list.map(r => <tr key={r.id} className="click" onClick={() => open(r)}>
           <td style={{ maxWidth: 240 }}>{r.ref_no ? <Mono>{r.ref_no}</Mono> : <span className="muted">—</span>}</td>
           <td><b>{r.title}</b>{r.addressed_to && <Sub>To: {r.addressed_to}</Sub>}</td>
@@ -48,6 +49,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
           <td>{r.issued_by}</td>
           <td><Pill tone={catTone(r.category)}>{r.category ?? '—'}</Pill></td>
           <td><Pill>{r.status ?? '—'}</Pill></td>
+          <td onClick={e => e.stopPropagation()}>{r.file_path ? <button type="button" className="linkbtn" title={r.file_name} onClick={() => openFile(r.file_path)}><Icon n="file" s={15} /> View</button> : r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} /> Drive</a> : <span className="muted">—</span>}</td>
         </tr>)}
       </Table>
       {list.length === 0 && <Empty>No entries.</Empty>}

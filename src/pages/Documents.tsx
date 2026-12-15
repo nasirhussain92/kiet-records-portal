@@ -5,6 +5,7 @@ import { Card, Btn, Pill, Mono, Empty } from '../ui'
 import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
+import { openFile } from '../files'
 
 const TEXT = ['ref_no', 'title', 'category', 'issued_by', 'addressed_to', 'tags', 'notes', 'status']
 
@@ -72,6 +73,7 @@ export default function Documents({ perms }: { perms: Perms }) {
           <div className="acts">
             {r.ref_no && <Mono>{mark(r.ref_no, words)}</Mono>}
             <button type="button" onClick={() => open(r)}><Icon n="eye" s={15} />Details{r.ref_no ? ' and QR' : ''}</button>
+            {r.file_path && <button type="button" onClick={() => openFile(r.file_path)}><Icon n="file" s={15} />View file</button>}
             {r.drive_url && <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} />Open on Drive</a>}
           </div>
         </article>)}

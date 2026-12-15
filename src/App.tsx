@@ -23,11 +23,12 @@ import Issue from './pages/Issue'
 import QrLabels from './pages/QrLabels'
 import Forms from './pages/Forms'
 import Navttc from './pages/Navttc'
+import Intake from './pages/Intake'
 import { moduleOf } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
-  ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', null], ['bell', 'Alerts', null]]],
+  ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', '/intake'], ['bell', 'Alerts', null]]],
   ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
   ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation']]],
   ['Institution', [['cal', 'Calendars', '/calendars'], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', '/convocation'], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
@@ -51,6 +52,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/mous/, 'Linkages & MoUs', 'Agreements with universities, bodies and industry, with terms and renewal dates'],
   [/^\/events/, 'Events & Conferences', 'Conferences, seminars, workshops, guest sessions and sports'],
   [/^\/navttc/, 'NAVTTC', 'Skills-training programs, trades and NSIS candidate lists · restricted'],
+  [/^\/intake/, 'Upload & Intake', 'Upload a scan or file and enter it on the File Register'],
   [/^\/users/, 'Users & Roles', 'Who can sign in, and what each person can do'],
 ]
 const ROLE_LABEL: Record<string, string> = { admin: 'Administrator', editor: 'Editor', viewer: 'Viewer', none: 'Access pending' }
@@ -84,7 +86,8 @@ export default function App() {
 
   const isAdmin = role === 'admin'
   const acc = (m?: string) => isAdmin ? 'edit' : !m ? (role === 'editor' ? 'edit' : 'view') : (mods[m] ?? 'none')
-  const sees = (path: string) => acc(moduleOf(path)) !== 'none'
+  const canUpload = isAdmin || Object.values(mods).includes('edit')
+  const sees = (path: string) => path === '/intake' ? canUpload : acc(moduleOf(path)) !== 'none'
   const P = (path: string) => ({ canWrite: acc(moduleOf(path)) === 'edit', isAdmin })
   const perms = { canWrite: role === 'admin' || role === 'editor', isAdmin }
   const G = (path: string, el: JSX.Element) => sees(path) ? el : <Navigate to="/" />
@@ -150,6 +153,7 @@ export default function App() {
               <Route path="/convocation" element={G('/convocation', <Convocation perms={P('/convocation')} />)} />
               <Route path="/events" element={G('/events', <Events perms={P('/events')} />)} />
               <Route path="/navttc" element={G('/navttc', <Navttc perms={P('/navttc')} />)} />
+              <Route path="/intake" element={G('/intake', <Intake />)} />
               <Route path="/users" element={perms.isAdmin ? <Users /> : <Navigate to="/" />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
