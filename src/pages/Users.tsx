@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { Card, CardHead, Pill, Table, Sub } from '../ui'
-import { MODULES } from '../config'
 
 const ROLES: Record<string, [string, string]> = { viewer: ['Viewer', 'Can read'], editor: ['Editor', 'Can add and edit'], admin: ['Administrator', 'Sees and manages everything, deletes, manages access'] }
 const LEVELS: [string, string][] = [['', 'Default (from role)'], ['none', 'No access'], ['view', 'View only'], ['edit', 'View and edit']]
-const roleDefault = (role: string, m: string) => role === 'admin' ? 'edit' : m === 'navttc' ? 'none' : role === 'editor' ? 'edit' : 'view'
 const LABEL: Record<string, string> = { none: 'No access', view: 'View', edit: 'Edit' }
 const TONE: Record<string, string> = { none: 'red', view: 'grey', edit: 'blue' }
 
+type Mod = { key: string; label: string; covers: string | null; default_access: string }
 export default function Users() {
+  const [MODS, setMods] = useState<Mod[]>([])
+  const MODULES: [string, string, string][] = MODS.map(m => [m.key, m.label, m.covers ?? ''])
+  const roleDefault = (role: string, m: string) => { const d = MODS.find(x => x.key === m)?.default_access ?? 'role'; return role === 'admin' ? 'edit' : d === 'none' ? 'none' : d === 'view' ? 'view' : role === 'editor' ? 'edit' : 'view' }
   const [rows, setRows] = useState<any[]>([])
   const [acc, setAcc] = useState<Record<string, Record<string, string>>>({})
   const [open, setOpen] = useState<string | null>(null)
   const [email, setEmail] = useState(''); const [name, setName] = useState(''); const [role, setRole] = useState('viewer'); const [err, setErr] = useState(''); const [ok, setOk] = useState('')
   const load = async () => {
+    const { data: pm } = await supabase.from('portal_modules').select('key, label, covers, default_access').order('sort'); setMods(pm ?? [])
     const { data, error } = await supabase.from('app_users').select('*').order('email'); if (error) setErr(error.message); setRows(data ?? [])
     const { data: a } = await supabase.from('user_module_access').select('email, module, access')
     const m: Record<string, Record<string, string>> = {}; (a ?? []).forEach((r: any) => { (m[r.email.toLowerCase()] ??= {})[r.module] = r.access }); setAcc(m)

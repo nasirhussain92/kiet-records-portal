@@ -1,16 +1,5 @@
-/** Portal modules for per-user access (database: user_module_access, module_access()). */
-export const MODULES: [key: string, label: string, covers: string][] = [
-  ['records', 'Records', 'Documents, File Register, Issue a Number, QR Labels'],
-  ['policies', 'Policies & Manuals', 'Codebook, manuals and policies'],
-  ['forms', 'Forms', 'Forms library'],
-  ['governance', 'Governance', 'Meetings and Committees'],
-  ['accreditation', 'Accreditation', 'Accreditation journal'],
-  ['calendars', 'Calendars', 'Academic calendar and key dates'],
-  ['events', 'Events & Conferences', 'Events register'],
-  ['convocation', 'Convocation', 'Convocation dates, committees and duties'],
-  ['linkages', 'Linkages & MoUs', 'Agreements and renewals'],
-  ['navttc', 'NAVTTC', 'NAVTTC programs and candidates'],
-]
+/** Modules and their per-user access live in the database (portal_modules, user_module_access).
+ *  To add a module, see MODULES.md. The only code part is the route-to-module map below. */
 /** Route prefix to module. */
 export const ROUTE_MODULE: [RegExp, string][] = [
   [/^\/(documents|register|issue|qr)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
