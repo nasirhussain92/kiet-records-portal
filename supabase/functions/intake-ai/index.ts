@@ -11,7 +11,8 @@ const API = "https://generativelanguage.googleapis.com/v1beta";
 async function pickModel(): Promise<string> {
   const want = Deno.env.get("GEMINI_MODEL");
   if (want) return want;
-  const r = await fetch(`${API}/models?key=${KEY}&pageSize=200`);
+  return "gemini-flash-latest";
+  const r = await fetch(`${API}/models?pageSize=200`, { headers: { "x-goog-api-key": KEY } });
   const j = await r.json();
   const ms = (j.models ?? []).filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent")).map((m: any) => String(m.name).replace("models/", ""));
   const flash = ms.filter((n: string) => /flash/.test(n) && !/lite|image|tts|live|audio|thinking|exp/.test(n)).sort().reverse();
@@ -78,8 +79,8 @@ Context (KIET portal): ${JSON.stringify(context)}
 Use only what the document shows. Do not guess reference numbers or dates.`;
 
     const model = await pickModel();
-    const g = await fetch(`${API}/models/${model}:generateContent?key=${KEY}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
+    const g = await fetch(`${API}/models/${model}:generateContent`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data: b64(buf) } }, { text: prompt }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
