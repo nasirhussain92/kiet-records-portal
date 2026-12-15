@@ -161,7 +161,8 @@ export default function Meeting({ perms }: { perms: Perms }) {
                 </div>
               </div>
             : <div key={i} className="att"><div><b>{a.name}</b><span className="subline">{a.capacity}{m.chaired_by && m.chaired_by === a.name ? ' · Chaired the meeting' : ''}</span></div>
-                <select aria-label={'Attendance of ' + a.name} disabled={ro} value={a.status} onChange={e => setAtt(i, { status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select></div>)}
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><select aria-label={'Attendance of ' + a.name} disabled={ro} value={a.status} onChange={e => setAtt(i, { status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select>
+                {!ro && <button type="button" className="iconbtn sm" title={'Remove ' + a.name + ' from this meeting'} aria-label={'Remove ' + a.name} onClick={() => set({ attendance: att.filter((_, j) => j !== i) })}>×</button>}</div></div>)}
           {!ro && att.length > 0 && <div style={{ marginTop: 10 }}><Btn icon="plus" onClick={() => { set({ attendance: [...att, { name: '', role: '', capacity: 'In attendance', status: 'In attendance' }] }); setEditAtt(true) }}>Add a person</Btn></div>}
           {att.length > 0 && <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
             <label className="fl" style={{ marginTop: 0 }}>Meeting chaired by
