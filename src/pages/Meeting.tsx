@@ -8,6 +8,7 @@ import { fmtDate } from '../util'
 import { NoticeSheet, MinutesSheet, PrintBar, ordinal } from '../print'
 
 type Tab = 'notice' | 'minutes'
+const STATUSES = ['Present', 'Leave', 'Absent', 'In attendance']
 
 export default function Meeting({ perms }: { perms: Perms }) {
   const id = Number(useParams().id)
@@ -19,6 +20,7 @@ export default function Meeting({ perms }: { perms: Perms }) {
   const [msg, setMsg] = useState<{ t: string; err?: boolean } | null>(null)
   const [dirty, setDirty] = useState(false)
   const [series, setSeries] = useState<Row | null>(null)
+  const [editAtt, setEditAtt] = useState(false)
   const [issue, setIssue] = useState({ url: '', date: new Date().toISOString().slice(0, 10) })
   const ro = !perms.canWrite
 
@@ -39,7 +41,7 @@ export default function Meeting({ perms }: { perms: Perms }) {
   const setAgenda = (a: Row[]) => set({ agenda: a })
 
   async function save(extra: Row = {}) {
-    const body = { agenda: m!.agenda, attendance: m!.attendance, minutes: m!.minutes, notice_date: m!.notice_date || null, notice_ref: m!.notice_ref || null, notice_note: m!.notice_note || null, meeting_date: m!.meeting_date || null, meeting_time: m!.meeting_time || null, venue: m!.venue || null, ...extra }
+    const body = { agenda: m!.agenda, attendance: m!.attendance, minutes: m!.minutes, notice_date: m!.notice_date || null, notice_ref: m!.notice_ref || null, notice_note: m!.notice_note || null, meeting_date: m!.meeting_date || null, meeting_time: m!.meeting_time || null, venue: m!.venue || null, notes: m!.notes || null, chaired_by: m!.chaired_by || null, presented_by: m!.presented_by || null, ...extra }
     const { error } = await supabase.from('meetings').update(body).eq('id', m!.id)
     if (error) { setMsg({ t: error.message, err: true }); return false }
     setMsg({ t: 'Saved.' }); await load(); return true
@@ -71,6 +73,8 @@ export default function Meeting({ perms }: { perms: Perms }) {
   </>
 
   const att: Row[] = m.attendance ?? []
+  const setAtt = (i: number, patch: Row) => set({ attendance: att.map((y, j) => j === i ? { ...y, ...patch } : y) })
+  const chairWord = /president/i.test(c.chair ?? '') ? 'Chair' : 'Convener'
   const mins: Row[] = m.minutes ?? []
   const doneAt = [!!(m.notice_ref || m.notice_date), ['Held', 'Minutes issued'].includes(m.status), ['Draft', 'Issued'].includes(m.minutes_status), m.minutes_status === 'Issued']
   const nowAt = doneAt.findIndex(x => !x)
@@ -115,6 +119,7 @@ export default function Meeting({ perms }: { perms: Perms }) {
           <label className="fl">Date of the meeting<input type="date" disabled={ro} value={m.meeting_date ?? ''} onChange={e => set({ meeting_date: e.target.value })} /></label>
           <label className="fl">Time<input disabled={ro} value={m.meeting_time ?? ''} placeholder="11:00 am" onChange={e => set({ meeting_time: e.target.value })} /></label>
           <label className="fl">Venue<input disabled={ro} value={m.venue ?? ''} onChange={e => set({ venue: e.target.value })} /></label>
+          <label className="fl">Note shown with the meeting (optional)<input disabled={ro} value={m.notes ?? ''} placeholder="e.g. 1st preparatory meeting" onChange={e => set({ notes: e.target.value })} /></label>
           <label className="fl">Date of the notice<input type="date" disabled={ro} value={m.notice_date ?? ''} onChange={e => set({ notice_date: e.target.value })} /></label>
           <label className="fl">Additional paragraph (optional, e.g. postponement)<textarea disabled={ro} rows={3} value={m.notice_note ?? ''} onChange={e => set({ notice_note: e.target.value })} /></label>
           <label className="fl">Reference No.<input disabled={ro} value={m.notice_ref ?? ''} placeholder={series ? series.prefix + '…' : 'Type the reference'} onChange={e => set({ notice_ref: e.target.value })} /></label>
@@ -144,10 +149,28 @@ export default function Meeting({ perms }: { perms: Perms }) {
         </>}
       </div>
       <aside className="col-side">
-        <Card><CardHead title="Attendance" />
+        <Card><CardHead title="Attendance" action={!ro && att.length ? (editAtt ? 'Done' : 'Edit list') : undefined} onAction={() => setEditAtt(!editAtt)} />
           {att.length === 0 && <Empty>Starts with the minutes sheet.</Empty>}
-          {att.map((a, i) => <div key={i} className="att"><div><b>{a.name}</b><span className="subline">{a.capacity}</span></div>
-            <select aria-label={'Attendance of ' + a.name} disabled={ro} value={a.status} onChange={e => set({ attendance: att.map((y, j) => j === i ? { ...y, status: e.target.value } : y) })}><option>Present</option><option>Leave</option><option>Absent</option></select></div>)}
+          {att.map((a, i) => editAtt && !ro
+            ? <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid var(--line2)' }}>
+                <label className="fl" style={{ marginTop: 0 }}>Name<input value={a.name ?? ''} onChange={e => setAtt(i, { name: e.target.value })} /></label>
+                <label className="fl">Designation<input value={a.role ?? ''} onChange={e => setAtt(i, { role: e.target.value })} /></label>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
+                  <label className="fl" style={{ flex: 1 }}>Capacity<input value={a.capacity ?? ''} placeholder="Member, Secretary, Special invitee" onChange={e => setAtt(i, { capacity: e.target.value })} /></label>
+                  <button type="button" className="iconbtn sm" title="Remove" aria-label={'Remove ' + a.name} onClick={() => set({ attendance: att.filter((_, j) => j !== i) })}>×</button>
+                </div>
+              </div>
+            : <div key={i} className="att"><div><b>{a.name}</b><span className="subline">{a.capacity}{m.chaired_by && m.chaired_by === a.name ? ' · Chaired the meeting' : ''}</span></div>
+                <select aria-label={'Attendance of ' + a.name} disabled={ro} value={a.status} onChange={e => setAtt(i, { status: e.target.value })}>{STATUSES.map(x => <option key={x}>{x}</option>)}</select></div>)}
+          {!ro && att.length > 0 && <div style={{ marginTop: 10 }}><Btn icon="plus" onClick={() => { set({ attendance: [...att, { name: '', role: '', capacity: 'In attendance', status: 'In attendance' }] }); setEditAtt(true) }}>Add a person</Btn></div>}
+          {att.length > 0 && <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+            <label className="fl" style={{ marginTop: 0 }}>Meeting chaired by
+              <select disabled={ro} value={m.chaired_by ?? ''} onChange={e => set({ chaired_by: e.target.value })}>
+                <option value="">{c.chair ? `${c.chair} (the ${chairWord})` : `The ${chairWord}`}</option>
+                {att.filter(a => a.name && ['Present', 'In attendance'].includes(a.status) && a.name !== c.chair).map(a => <option key={a.name} value={a.name}>{a.name}</option>)}
+              </select></label>
+            <label className="fl">Agenda presented by (optional)<input disabled={ro} value={m.presented_by ?? ''} placeholder="e.g. Mr. Nasir Hussain, Assistant Registrar" onChange={e => set({ presented_by: e.target.value })} /></label>
+          </div>}
         </Card>
         <Card><CardHead title="Next steps" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
