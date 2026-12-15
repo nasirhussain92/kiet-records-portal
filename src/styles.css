@@ -150,6 +150,7 @@ textarea{min-height:84px}
 .qrbox{display:flex;gap:14px;align-items:center;margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:10px}
 .msg{padding:10px 12px;border-radius:9px;background:#EEF1FA;font-size:13px;margin-top:12px}
 .msg.err{background:#FBE7E7;color:#9B1C1C}
+.msg.ok{background:#E6F4EA;color:#1E6B34}
 
 /* login & verify */
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg)}

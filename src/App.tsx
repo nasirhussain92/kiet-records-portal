@@ -23,7 +23,7 @@ import Issue from './pages/Issue'
 import QrLabels from './pages/QrLabels'
 import Forms from './pages/Forms'
 import Navttc from './pages/Navttc'
-import { NAVTTC_USERS } from './config'
+import { moduleOf } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
@@ -63,6 +63,7 @@ export default function App() {
   const [role, setRole] = useState<string | null>(null)
   const [name, setName] = useState<string>('')
   const [q, setQ] = useState('')
+  const [mods, setMods] = useState<Record<string, string>>({})
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
@@ -73,6 +74,7 @@ export default function App() {
     if (!session) { setRole(null); return }
     supabase.from('app_users').select('role, full_name').eq('email', session.user.email ?? '').maybeSingle()
       .then(({ data }) => { setRole(data?.role ?? 'none'); setName(data?.full_name ?? '') })
+    supabase.rpc('my_modules').then(({ data }) => setMods((data as Record<string, string>) ?? {}))
   }, [session])
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
 
@@ -80,8 +82,12 @@ export default function App() {
   if (!ready) return null
   if (!session) return <Login />
 
-  const navttc = NAVTTC_USERS.includes((session.user.email ?? '').toLowerCase())
-  const perms = { canWrite: role === 'admin' || role === 'editor', isAdmin: role === 'admin' }
+  const isAdmin = role === 'admin'
+  const acc = (m?: string) => isAdmin ? 'edit' : !m ? (role === 'editor' ? 'edit' : 'view') : (mods[m] ?? 'none')
+  const sees = (path: string) => acc(moduleOf(path)) !== 'none'
+  const P = (path: string) => ({ canWrite: acc(moduleOf(path)) === 'edit', isAdmin })
+  const perms = { canWrite: role === 'admin' || role === 'editor', isAdmin }
+  const G = (path: string, el: JSX.Element) => sees(path) ? el : <Navigate to="/" />
   const [, title, subtitle] = TITLES.find(([re]) => re.test(loc.pathname)) ?? [null, 'KIET Records Portal', '']
   const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const display = name || session.user.email || ''
@@ -94,15 +100,15 @@ export default function App() {
         <div className="nav">
           {NAV.map(([group, items], gi) => <div key={gi} style={{ display: 'contents' }}>
             {group ? <h6>{group}</h6> : <span style={{ height: 6 }} />}
-            {items.map(([ic, label, to]) => to
+            {items.filter(([, , to]) => !to || sees(to)).map(([ic, label, to]) => to
               ? <NavLink key={label} to={to} end={to === '/'}><Icon n={ic} /><span>{label}</span></NavLink>
               : <span key={label} className="soon" title="Coming in a later phase"><Icon n={ic} /><span>{label}</span><em>Soon</em></span>)}
           </div>)}
         </div>
         <div className="nav">
           <h6>Administration</h6>
-          {navttc ? <NavLink to="/navttc"><Icon n="shield" /><span>NAVTTC</span></NavLink> : null}
-          <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink>
+          {sees('/navttc') ? <NavLink to="/navttc"><Icon n="shield" /><span>NAVTTC</span></NavLink> : null}
+          {sees('/qr') ? <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink> : null}
           {perms.isAdmin ? <NavLink to="/users"><Icon n="users" /><span>Users &amp; Roles</span></NavLink> : null}
         </div>
         <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>Signed files stay in the Secretariat&#39;s Drive. The portal keeps the index and links.</div>
@@ -128,22 +134,22 @@ export default function App() {
           <main className="content">
             <Routes>
               <Route path="/" element={<Dashboard perms={perms} />} />
-              <Route path="/documents" element={<Documents perms={perms} />} />
-              <Route path="/register" element={<FileRegister perms={perms} />} />
-              <Route path="/policies" element={<Policies perms={perms} />} />
-              <Route path="/committees" element={<Committees perms={perms} />} />
-              <Route path="/committees/:code" element={<Committee perms={perms} />} />
-              <Route path="/meetings" element={<Meetings perms={perms} />} />
-              <Route path="/meetings/:id" element={<Meeting perms={perms} />} />
-              <Route path="/issue" element={<Issue perms={perms} />} />
-              <Route path="/qr" element={<QrLabels />} />
-              <Route path="/forms" element={<Forms perms={perms} />} />
-              <Route path="/accreditation" element={<Accreditation perms={perms} />} />
-              <Route path="/mous" element={<Linkages perms={perms} />} />
-              <Route path="/calendars" element={<Calendars perms={perms} />} />
-              <Route path="/convocation" element={<Convocation perms={perms} />} />
-              <Route path="/events" element={<Events perms={perms} />} />
-              <Route path="/navttc" element={navttc ? <Navttc perms={perms} /> : <Navigate to="/" />} />
+              <Route path="/documents" element={G('/documents', <Documents perms={P('/documents')} />)} />
+              <Route path="/register" element={G('/register', <FileRegister perms={P('/register')} />)} />
+              <Route path="/policies" element={G('/policies', <Policies perms={P('/policies')} />)} />
+              <Route path="/committees" element={G('/committees', <Committees perms={P('/committees')} />)} />
+              <Route path="/committees/:code" element={G('/committees/:code', <Committee perms={P('/committees/:code')} />)} />
+              <Route path="/meetings" element={G('/meetings', <Meetings perms={P('/meetings')} />)} />
+              <Route path="/meetings/:id" element={G('/meetings/:id', <Meeting perms={P('/meetings/:id')} />)} />
+              <Route path="/issue" element={G('/issue', <Issue perms={P('/issue')} />)} />
+              <Route path="/qr" element={G('/qr', <QrLabels />)} />
+              <Route path="/forms" element={G('/forms', <Forms perms={P('/forms')} />)} />
+              <Route path="/accreditation" element={G('/accreditation', <Accreditation perms={P('/accreditation')} />)} />
+              <Route path="/mous" element={G('/mous', <Linkages perms={P('/mous')} />)} />
+              <Route path="/calendars" element={G('/calendars', <Calendars perms={P('/calendars')} />)} />
+              <Route path="/convocation" element={G('/convocation', <Convocation perms={P('/convocation')} />)} />
+              <Route path="/events" element={G('/events', <Events perms={P('/events')} />)} />
+              <Route path="/navttc" element={G('/navttc', <Navttc perms={P('/navttc')} />)} />
               <Route path="/users" element={perms.isAdmin ? <Users /> : <Navigate to="/" />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>

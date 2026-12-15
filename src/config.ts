@@ -1,5 +1,23 @@
-/** Only these accounts see the NAVTTC page; the database enforces the same list (can_navttc). */
-export const NAVTTC_USERS = ['nhussain@kiet.edu.pk', 'asst.registrar@kiet.edu.pk']
+/** Portal modules for per-user access (database: user_module_access, module_access()). */
+export const MODULES: [key: string, label: string, covers: string][] = [
+  ['records', 'Records', 'Documents, File Register, Issue a Number, QR Labels'],
+  ['policies', 'Policies & Manuals', 'Codebook, manuals and policies'],
+  ['forms', 'Forms', 'Forms library'],
+  ['governance', 'Governance', 'Meetings and Committees'],
+  ['accreditation', 'Accreditation', 'Accreditation journal'],
+  ['calendars', 'Calendars', 'Academic calendar and key dates'],
+  ['events', 'Events & Conferences', 'Events register'],
+  ['convocation', 'Convocation', 'Convocation dates, committees and duties'],
+  ['linkages', 'Linkages & MoUs', 'Agreements and renewals'],
+  ['navttc', 'NAVTTC', 'NAVTTC programs and candidates'],
+]
+/** Route prefix to module. */
+export const ROUTE_MODULE: [RegExp, string][] = [
+  [/^\/(documents|register|issue|qr)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
+  [/^\/(meetings|committees)/, 'governance'], [/^\/accreditation/, 'accreditation'], [/^\/calendars/, 'calendars'],
+  [/^\/events/, 'events'], [/^\/convocation/, 'convocation'], [/^\/mous/, 'linkages'], [/^\/navttc/, 'navttc'],
+]
+export const moduleOf = (path: string) => ROUTE_MODULE.find(([re]) => re.test(path))?.[1]
 
 export type Field = { key: string; label: string; type?: 'text' | 'date' | 'textarea' | 'select' | 'url'; options?: string[]; list?: boolean; required?: boolean; hidden?: boolean }
 export type Register = { table: string; title: string; subtitle: string; order: string; asc?: boolean; fields: Field[] }
