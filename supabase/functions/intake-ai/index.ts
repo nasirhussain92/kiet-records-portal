@@ -57,7 +57,7 @@ async function generate(parts: unknown[], level: "none" | "low", tag: string): P
         last = body.error?.message ?? r.statusText;
         if (r.status === 400 && thinking && /think/i.test(last)) { thinking = null; continue; }
         if (r.status === 404) MODEL_CACHE = null;
-        if (![429, 500, 503, 404].includes(r.status)) throw new Error("Gemini: " + last);
+        if ([401, 403].includes(r.status) || /API key|billing|quota exceeded/i.test(last)) throw new Error("Gemini: " + last);
         break;
       } catch (e) {
         const m = String((e as Error)?.message ?? e);
