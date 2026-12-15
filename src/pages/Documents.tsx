@@ -7,7 +7,7 @@ import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
 import { openFile } from '../files'
 
-const TEXT = ['ref_no', 'title', 'category', 'issued_by', 'addressed_to', 'tags', 'notes', 'status']
+const TEXT = ['ref_no', 'title', 'category', 'issued_by', 'addressed_to', 'tags', 'notes', 'status', 'content_text']
 
 function mark(text: string, words: string[]) {
   if (!words.length || !text) return text

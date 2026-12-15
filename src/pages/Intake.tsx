@@ -25,10 +25,15 @@ export default function Intake() {
   const [done, setDone] = useState<Row | null>(null)
   const [recent, setRecent] = useState<Row[]>([])
   const [drag, setDrag] = useState(false)
+  const [aiOn, setAiOn] = useState<boolean | null>(null)
+  const [reading, setReading] = useState(false)
+  const [ai, setAi] = useState<Row | null>(null)
+  const [preUp, setPreUp] = useState<string | null>(null)
   const inp = useRef<HTMLInputElement>(null)
   const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
 
   const loadRecent = () => supabase.from('documents').select('id, ref_no, title, category, doc_date, status, file_path, file_name, file_size, uploaded_by, uploaded_at').not('file_path', 'is', null).order('uploaded_at', { ascending: false }).limit(12).then(({ data }) => setRecent(data ?? []))
+  useEffect(() => { supabase.functions.invoke('intake-ai', { method: 'GET' }).then(({ data }) => setAiOn(!!(data as any)?.key_set)).catch(() => setAiOn(false)) }, [])
   useEffect(() => { loadRecent(); supabase.from('portal_modules').select('key, label').order('sort').then(({ data }) => setModules((data ?? []).map((m: any) => [m.key, m.label]))) }, [])
   useEffect(() => {
     const r = (f.ref_no ?? '').trim(); setDup(null)
@@ -37,11 +42,36 @@ export default function Intake() {
     return () => clearTimeout(t)
   }, [f.ref_no])
 
+  const newPath = (x: File) => { const d = new Date(), safe = x.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80); return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/intake-${Date.now()}-${safe}` }
+  async function readWithAi(x: File) {
+    setReading(true); setAi(null); setErr('')
+    try {
+      const path = newPath(x)
+      const up = await supabase.storage.from('records').upload(path, x, { contentType: x.type || undefined, upsert: false })
+      if (up.error) throw up.error
+      setPreUp(path)
+      const { data, error } = await supabase.functions.invoke('intake-ai', { body: { path, mime: x.type } })
+      if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { } throw new Error(m) }
+      const r = (data as any).result ?? {}
+      setAi({ ...r, model: (data as any).model })
+      const cats = CATS as string[]
+      setF(v => ({ ...v,
+        category: cats.includes(r.category) ? r.category : v.category,
+        title: r.title || v.title, ref_no: r.ref_no || '', doc_date: r.doc_date || '',
+        received_on: r.received_on || v.received_on, issued_by: r.issued_by || v.issued_by, addressed_to: r.addressed_to || v.addressed_to,
+        status: ['Received', 'Draft', 'Issued', 'Superseded'].includes(r.status) ? r.status : v.status,
+        tags: r.tags || v.tags,
+        notes: [r.summary, r.action_required && 'Action: ' + r.action_required, r.deadline && 'Deadline: ' + r.deadline, r.handwritten_notes && 'Marking: ' + r.handwritten_notes].filter(Boolean).join('\n'),
+        link_module: r.link_module || '', link_ref: r.link_ref || '' }))
+    } catch (e: any) { setErr('Automatic reading did not work: ' + (e?.message ?? e) + '. You can still fill in the details by hand.') }
+    finally { setReading(false) }
+  }
   function pick(fl?: FileList | null) {
     setErr(''); setDone(null)
     const x = fl?.[0]; if (!x) return
     if (x.size > MAX) { setErr('The file is larger than 25 MB. Please compress or split it.'); return }
-    setFile(x); if (!f.title) set('title', guessTitle(x.name))
+    setFile(x); setAi(null); setPreUp(null); if (!f.title) set('title', guessTitle(x.name))
+    if (aiOn && /pdf|image\//.test(x.type)) readWithAi(x)
   }
   function changeCat(c: string) {
     setF(x => ({ ...x, category: c, status: c === 'Incoming letter' ? 'Received' : x.status === 'Received' ? 'Issued' : x.status, addressed_to: c === 'Incoming letter' ? (x.addressed_to || 'Registrar, KIET') : x.addressed_to === 'Registrar, KIET' ? '' : x.addressed_to, issued_by: c !== 'Incoming letter' && !x.issued_by ? 'Registrar, KIET' : x.issued_by }))
@@ -55,19 +85,21 @@ export default function Intake() {
     try {
       let id = attachTo?.id
       if (!id) {
-        const row: Row = { category: f.category, title: String(f.title).trim(), ref_no: String(f.ref_no).trim() || null, doc_date: f.doc_date || null, received_on: f.category === 'Incoming letter' ? (f.received_on || null) : null, issued_by: f.issued_by || null, addressed_to: f.addressed_to || null, status: f.status, tags: f.tags || null, notes: f.notes || null, link_module: f.link_module || null, link_ref: f.link_ref || null }
+        const row: Row = { category: f.category, title: String(f.title).trim(), ref_no: String(f.ref_no).trim() || null, doc_date: f.doc_date || null, received_on: f.category === 'Incoming letter' ? (f.received_on || null) : null, issued_by: f.issued_by || null, addressed_to: f.addressed_to || null, status: f.status, tags: f.tags || null, notes: f.notes || null, link_module: f.link_module || null, link_ref: f.link_ref || null, content_text: ai?.full_text || null, ai_summary: ai?.summary || null, ai_model: ai?.model || null }
         const { data, error } = await supabase.from('documents').insert(row).select('id').single()
         if (error) throw error
         id = data.id
       }
-      const d = new Date(), safe = file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
-      const path = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${id}-${Date.now()}-${safe}`
-      const up = await supabase.storage.from('records').upload(path, file, { contentType: file.type || undefined, upsert: false })
-      if (up.error) throw up.error
+      let path = preUp
+      if (!path) {
+        path = newPath(file)
+        const up = await supabase.storage.from('records').upload(path, file, { contentType: file.type || undefined, upsert: false })
+        if (up.error) throw up.error
+      }
       const at = await supabase.rpc('attach_file', { p_id: id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type || null })
       if (at.error) throw at.error
       setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path })
-      setFile(null); setF(blank()); setDup(null); if (inp.current) inp.current.value = ''
+      setFile(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
       loadRecent()
     } catch (e: any) { setErr(e?.message ?? String(e)) } finally { setBusy(false) }
   }
@@ -86,6 +118,14 @@ export default function Intake() {
               : <div style={{ marginTop: 6 }}><b>Drop a scan or file here, or click to choose</b><Sub>PDF, image, Word, Excel or PowerPoint, up to 25 MB</Sub></div>}
             <input ref={inp} type="file" accept={ACCEPT} hidden onChange={e => pick(e.target.files)} />
           </div>
+          {aiOn === false && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Automatic reading is off: the Gemini key is not set for the portal (Supabase, kiet-records-portal, Edge Functions, Secrets, GEMINI_API_KEY). Fill in the details by hand.</div>}
+          {aiOn && !file && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>PDFs and scans are read automatically: the details below fill themselves in for you to check.</div>}
+          {reading && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Reading the document… this takes a few seconds.</div>}
+          {ai && <div className="msg" style={{ marginTop: 0, marginBottom: 12, background: '#EEF6FF' }}>
+            <b>Read automatically</b>{typeof ai.confidence === 'number' ? ` · confidence ${Math.round(ai.confidence * 100)}%` : ''}. Please check every field before saving.
+            {ai.summary && <p style={{ margin: '6px 0 0' }}>{ai.summary}</p>}
+            {Array.isArray(ai.suggestions) && ai.suggestions.length > 0 && <><b style={{ display: 'block', marginTop: 8 }}>Suggested follow-up</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{ai.suggestions.map((x: Row, i: number) => <li key={i}><b>{x.action}</b>{x.detail ? ': ' + x.detail : ''}{x.module ? <span className="muted"> ({x.module})</span> : null}</li>)}</ul></>}
+          </div>}
           <div className="form">
             <div><label htmlFor="u-c">Type</label><select id="u-c" value={f.category} onChange={e => changeCat(e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></div>
             <div><label htmlFor="u-r">Reference No.</label><input id="u-r" value={f.ref_no} onChange={e => set('ref_no', e.target.value)} placeholder="As written on the document" /></div>
@@ -104,7 +144,7 @@ export default function Intake() {
             {!dup.file_path && <> <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => save(dup)}>Attach this file to that entry instead</button></>}</div>}
           {err && <div className="msg err">{err}</div>}
           {done && <div className="msg ok">Uploaded{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button></div>}
-          <div className="actions"><span style={{ flex: 1 }} /><Btn icon="upload" primary disabled={busy || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn></div>
+          <div className="actions"><span style={{ flex: 1 }} /><Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn></div>
         </Card>
       </div>
       <aside className="col-side">
