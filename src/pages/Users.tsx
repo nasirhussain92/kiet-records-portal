@@ -1,11 +1,48 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import { useSearchParams } from 'react-router-dom'
+import { driveStatus, connectDrive, disconnectDrive, type DriveStatus } from '../drive'
 import { Card, CardHead, Pill, Table, Sub } from '../ui'
 
 const ROLES: Record<string, [string, string]> = { viewer: ['Viewer', 'Can read'], editor: ['Editor', 'Can add and edit'], admin: ['Administrator', 'Sees and manages everything, deletes, manages access'] }
 const LEVELS: [string, string][] = [['', 'Default (from role)'], ['none', 'No access'], ['view', 'View only'], ['edit', 'View and edit']]
 const LABEL: Record<string, string> = { none: 'No access', view: 'View', edit: 'Edit' }
 const TONE: Record<string, string> = { none: 'red', view: 'grey', edit: 'blue' }
+
+const DRIVE_MSG: Record<string, [string, string]> = {
+  connected: ['ok', 'Google Drive is connected. New uploads are filed there; use “File them all on Drive” on the File Register for earlier files.'],
+  notkiet: ['err', 'That was not a @kiet.edu.pk account. Connect again and choose asst.registrar@kiet.edu.pk.'],
+  expired: ['err', 'The connection took too long. Try again.'],
+  failed: ['err', 'Google did not complete the connection. Try again; if it repeats, check the OAuth client settings.'],
+  access_denied: ['err', 'The connection was cancelled on Google’s page.'],
+  cancelled: ['err', 'The connection was cancelled.'],
+}
+function DriveCard() {
+  const [sp, setSp] = useSearchParams()
+  const [st, setSt] = useState<DriveStatus | null>(null)
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const flag = sp.get('drive')
+  useEffect(() => { driveStatus(true).then(setSt) }, [flag])
+  const msg = flag ? DRIVE_MSG[flag] ?? ['err', 'Google returned: ' + flag] : null
+  const go = async () => { setBusy(true); setErr(''); try { await connectDrive() } catch (e: any) { setErr(e.message); setBusy(false) } }
+  const stop = async () => { if (!confirm('Disconnect Google Drive? Files already on Drive stay there, but new uploads will stay in the portal until it is connected again.')) return; setBusy(true); try { await disconnectDrive(); setSt(await driveStatus(true)) } catch (e: any) { setErr(e.message) } finally { setBusy(false) } }
+  return <Card><CardHead title="Google Drive" />
+    {msg && <div className={'msg ' + msg[0]} style={{ marginBottom: 12 }}>{msg[1]} <button type="button" className="linkbtn" onClick={() => { sp.delete('drive'); setSp(sp, { replace: true }) }}>Hide</button></div>}
+    {!st ? <p className="muted">Checking…</p> : st.connected ? <>
+      <p style={{ margin: '0 0 10px' }}>Every upload is filed on the Google Drive of <b>{st.account}</b>{st.mode === 'sa' ? ' (Shared Drive)' : <>, in the folder <b>KIET Records – Registrar Secretariat</b>, by section and year</>}. People open files through the portal; they do not need access to that Drive.</p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {st.folder && <a className="btn" href={st.folder} target="_blank" rel="noreferrer">Open the folder (as {st.account})</a>}
+        {st.mode === 'oauth' && <button type="button" className="btn" disabled={busy} onClick={go}>Connect a different account</button>}
+        {st.mode === 'oauth' && <button type="button" className="btn danger" disabled={busy} onClick={stop}>Disconnect</button>}
+      </div>
+    </> : <>
+      <p style={{ margin: '0 0 10px' }}>Not connected. Uploads stay in the portal's own storage until Google Drive is connected. Connect the office account <b>asst.registrar@kiet.edu.pk</b>: Google will ask you to sign in with it and press <b>Allow</b>. The portal then sees only the folder and files it creates there.</p>
+      {st.can_connect ? <button type="button" className="btn primary" disabled={busy} onClick={go}>{busy ? 'Opening Google…' : 'Connect Google Drive'}</button>
+        : <p className="muted" style={{ margin: 0 }}>The Google sign-in client is not set up yet: add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Supabase → Edge Functions → Secrets.</p>}
+    </>}
+    {err && <div className="msg err" style={{ marginTop: 10 }}>{err}</div>}
+  </Card>
+}
 
 type Mod = { key: string; label: string; covers: string | null; default_access: string }
 export default function Users() {
@@ -52,6 +89,7 @@ export default function Users() {
   const eff = (r: any, m: string) => r.role === 'admin' ? 'edit' : acc[r.email.toLowerCase()]?.[m] ?? roleDefault(r.role, m)
 
   return <>
+    <DriveCard />
     <Card><CardHead title="Give access" />
       <form className="toolbar" onSubmit={add}>
         <input aria-label="KIET email" placeholder="name@kiet.edu.pk" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: '1 1 240px', width: 'auto' }} />

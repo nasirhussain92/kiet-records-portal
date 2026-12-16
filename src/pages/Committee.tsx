@@ -5,7 +5,7 @@ import { useRegister, type Perms, type Row } from '../useRegister'
 import { Card, CardHead, Btn, Pill, Mono, KV, ListRow, Empty, Sub } from '../ui'
 import { Icon } from '../icons'
 import { fmtDate, iso } from '../util'
-import { openFile } from '../files'
+import { viewDoc } from '../drive'
 
 export default function Committee({ perms }: { perms: Perms }) {
   const code = decodeURIComponent(useParams().code ?? '')
@@ -21,7 +21,7 @@ export default function Committee({ perms }: { perms: Perms }) {
   useEffect(() => {
     if (c?.notification_ref) supabase.from('documents').select('*').eq('ref_no', c.notification_ref).maybeSingle().then(({ data }) => setDoc(data))
   }, [c?.notification_ref])
-  useEffect(() => { if (code) supabase.from('documents').select('id, ref_no, title, doc_date, category, file_path, drive_url').ilike('link_ref', code).order('doc_date', { ascending: false }).then(({ data }) => setRel(data ?? [])) }, [code])
+  useEffect(() => { if (code) supabase.from('documents').select('id, ref_no, title, doc_date, category, file_path, drive_url, drive_file_id').ilike('link_ref', code).order('doc_date', { ascending: false }).then(({ data }) => setRel(data ?? [])) }, [code])
 
   if (com.loaded && !c) return <Card><p style={{ margin: 0 }}>No committee with code {code}. <Link to="/committees">Back to committees</Link></p></Card>
   if (!c) return null
@@ -50,12 +50,12 @@ export default function Committee({ perms }: { perms: Perms }) {
           <p className="foot">Open a meeting to set its agenda, print the notice, keep attendance and minutes, and record the signed minutes.</p>
         </Card>
         <Card><CardHead title="Constituting notification" />
-          {doc ? <div className="doccell"><Icon n="file" /><div><b>{doc.title}</b><Sub>{fmtDate(doc.doc_date)} · {doc.issued_by ?? ''}</Sub><div style={{ marginTop: 6, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}><Mono>{doc.ref_no}</Mono><Pill>{doc.status}</Pill>{doc.file_path && <button type="button" className="linkbtn" onClick={() => openFile(doc.file_path)}>View file</button>}{doc.drive_url && <a href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + doc.id}>Details and QR</Link></div></div></div>
+          {doc ? <div className="doccell"><Icon n="file" /><div><b>{doc.title}</b><Sub>{fmtDate(doc.doc_date)} · {doc.issued_by ?? ''}</Sub><div style={{ marginTop: 6, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}><Mono>{doc.ref_no}</Mono><Pill>{doc.status}</Pill>{(doc.file_path || doc.drive_file_id) && <button type="button" className="linkbtn" onClick={() => viewDoc(doc)}>View file</button>}{doc.drive_url && <a href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + doc.id}>Details and QR</Link></div></div></div>
             : <Empty>{c.notification_ref ? `${c.notification_ref} is not on the file register yet.` : 'No notification reference recorded.'}</Empty>}
         </Card>
         <Card><CardHead title="Related documents" />
           {rel.length ? rel.map(d => <div key={d.id} className="doccell" style={{ marginBottom: 10 }}><Icon n="file" /><div><b>{d.title}</b><Sub>{fmtDate(d.doc_date)} · {d.category ?? ''}{d.ref_no ? ' · ' + d.ref_no : ''}</Sub>
-            <div style={{ marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>{d.file_path ? <button type="button" className="linkbtn" onClick={() => openFile(d.file_path)}>View file</button> : d.drive_url ? <a href={d.drive_url} target="_blank" rel="noreferrer">View file</a> : null}{d.drive_url && <a href={d.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + d.id}>Details</Link></div></div></div>)
+            <div style={{ marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>{d.file_path || d.drive_file_id || d.drive_url ? <button type="button" className="linkbtn" onClick={() => viewDoc(d)}>View file</button> : null}{d.drive_url && <a href={d.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + d.id}>Details</Link></div></div></div>)
             : <Empty>Documents uploaded with “Related to: Governance” and this committee’s code ({code}) appear here.</Empty>}
         </Card>
       </div>

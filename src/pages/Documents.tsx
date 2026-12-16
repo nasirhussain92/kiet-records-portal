@@ -5,7 +5,7 @@ import { Card, Btn, Pill, Mono, Empty } from '../ui'
 import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
-import { openFile } from '../files'
+import { viewDoc } from '../drive'
 
 const TEXT = ['ref_no', 'title', 'category', 'issued_by', 'addressed_to', 'tags', 'notes', 'status', 'content_text']
 
@@ -73,8 +73,8 @@ export default function Documents({ perms }: { perms: Perms }) {
           <div className="acts">
             {r.ref_no && <Mono>{mark(r.ref_no, words)}</Mono>}
             <button type="button" onClick={() => open(r)}><Icon n="eye" s={15} />Details{r.ref_no ? ' and QR' : ''}</button>
-            {r.file_path && <button type="button" onClick={() => openFile(r.file_path)}><Icon n="file" s={15} />View file</button>}
-            {r.drive_url && <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} />Open on Drive</a>}
+            {(r.file_path || r.drive_file_id) && <button type="button" onClick={() => viewDoc(r)}><Icon n="file" s={15} />View file</button>}
+            {r.drive_url && <a href={r.drive_url} target="_blank" rel="noreferrer" title={r.drive_path ?? 'Opens only for accounts with access to the Drive folder'}><Icon n="folder" s={15} />Open on Drive</a>}
           </div>
         </article>)}
         {hits.length === 0 && <Empty>No documents match. Try fewer words or clear the filters.</Empty>}

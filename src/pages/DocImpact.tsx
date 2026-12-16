@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { Card, CardHead, Btn, Pill, Mono, Sub, KV, Empty } from '../ui'
 import { fmtDate } from '../util'
-import { openFile } from '../files'
+import { viewDoc } from '../drive'
 import { KIND_LABEL, applyAction, dismissAction, whereTo } from '../impact'
 import type { Row } from '../useRegister'
 import { WriteUp } from '../WriteUp'
@@ -128,7 +128,7 @@ export default function DocImpact({ canAct }: { canAct: boolean }) {
         {doc.addressed_to && <KV k="To">{doc.addressed_to}</KV>}
         <KV k="Type"><Pill>{doc.category ?? '—'}</Pill> <Pill>{doc.status ?? '—'}</Pill></KV>
         <div className="actions">
-          {doc.file_path ? <Btn icon="file" onClick={() => openFile(doc.file_path)}>View file</Btn> : doc.drive_url ? <a className="btn" href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a> : null}
+          {doc.file_path || doc.drive_file_id ? <Btn icon="file" onClick={() => viewDoc(doc)}>View file</Btn> : doc.drive_url ? <a className="btn" href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a> : null}
           <Btn to={'/register?open=' + doc.id}>Register entry</Btn>
         </div>
       </Card>

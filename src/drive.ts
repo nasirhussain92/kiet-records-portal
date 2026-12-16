@@ -1,9 +1,11 @@
-// Google Drive filing through the drive-sync function (service account → Records Shared Drive).
-import { supabase } from './supabase'
+// Google Drive filing through the drive-sync function (office account, or service account on a Shared Drive).
+import { supabase, SUPABASE_URL, SUPABASE_KEY } from './supabase'
+import { openFile } from './files'
 
-let status: Promise<{ connected: boolean; account?: string | null }> | null = null
-export function driveStatus() {
-  if (!status) status = supabase.functions.invoke('drive-sync', { method: 'GET' }).then(({ data }) => (data as any) ?? { connected: false }).catch(() => ({ connected: false }))
+export type DriveStatus = { connected: boolean; account?: string | null; mode?: string | null; can_connect?: boolean; folder?: string | null }
+let status: Promise<DriveStatus> | null = null
+export function driveStatus(fresh = false) {
+  if (!status || fresh) status = supabase.functions.invoke('drive-sync', { method: 'GET' }).then(({ data }) => (data as any) ?? { connected: false }).catch(() => ({ connected: false }))
   return status
 }
 async function call(body: Record<string, unknown>) {
@@ -14,3 +16,26 @@ async function call(body: Record<string, unknown>) {
 }
 export const sendToDrive = (id: number) => call({ document_id: id })
 export const sendPending = () => call({ pending: true })
+export const disconnectDrive = () => call({ action: 'disconnect' })
+export async function connectDrive(loginHint = 'asst.registrar@kiet.edu.pk') {
+  const r = await call({ action: 'connect', login_hint: loginHint, return_to: window.location.origin + window.location.pathname + '#/users' })
+  window.location.href = r.url
+}
+
+/** Open a filed record: from Drive through the portal (no Drive access needed), else the portal copy. */
+export async function viewDoc(d: { [k: string]: any }) {
+  if (d.file_path) return openFile(d.file_path)
+  if (!d.drive_file_id) { if (d.drive_url) window.open(d.drive_url, '_blank'); return }
+  const w = window.open('', '_blank')
+  if (w) w.document.write('<p style="font:15px system-ui;padding:24px;color:#555">Opening the file…</p>')
+  try {
+    const { data: s } = await supabase.auth.getSession()
+    const r = await fetch(SUPABASE_URL + '/functions/v1/drive-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.session?.access_token ?? ''), apikey: SUPABASE_KEY }, body: JSON.stringify({ action: 'view', document_id: d.id }) })
+    if (!r.ok) { let m = 'Google Drive ' + r.status; try { m = (await r.json()).error ?? m } catch { /* keep */ } throw new Error(m) }
+    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? 'application/octet-stream' }))
+    if (w) w.location.href = url; else window.location.href = url
+  } catch (e: any) {
+    if (w) w.close()
+    if (d.drive_url && confirm(e.message + '\n\nOpen it on Google Drive instead?')) window.open(d.drive_url, '_blank'); else if (!d.drive_url) alert('Could not open the file: ' + e.message)
+  }
+}

@@ -121,7 +121,7 @@ export default function App() {
           {sees('/qr') ? <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink> : null}
           {perms.isAdmin ? <NavLink to="/users"><Icon n="users" /><span>Users &amp; Roles</span></NavLink> : null}
         </div>
-        <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>{driveOn ? 'Every upload is filed on the Records Shared Drive by section and year. The portal keeps the index.' : 'Google Drive is not connected yet. Uploads are kept in the portal until it is.'}</div>
+        <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>{driveOn ? 'Every upload is filed on the office Google Drive by section and year. The portal keeps the index.' : 'Google Drive is not connected yet. Uploads are kept in the portal until it is.'}</div>
       </nav>
       <div className="main">
         <header className="topbar">

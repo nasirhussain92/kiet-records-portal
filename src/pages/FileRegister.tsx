@@ -6,7 +6,7 @@ import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
 import { openFile } from '../files'
-import { driveStatus, sendToDrive, sendPending } from '../drive'
+import { driveStatus, sendToDrive, sendPending, viewDoc } from '../drive'
 
 export default function FileRegister({ perms }: { perms: Perms }) {
   const [sp, setSp] = useSearchParams()
@@ -62,7 +62,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
           <td>{r.issued_by}</td>
           <td><Pill tone={catTone(r.category)}>{r.category ?? '—'}</Pill></td>
           <td><Pill>{r.status ?? '—'}</Pill></td>
-          <td onClick={e => e.stopPropagation()}>{r.drive_file_id && r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer" title={r.drive_path}><Icon n="folder" s={15} /> Drive</a> : r.file_path ? <><button type="button" className="linkbtn" title={r.file_name} onClick={() => openFile(r.file_path)}><Icon n="file" s={15} /> View</button>{drive?.connected && perms.canWrite && <button type="button" className="linkbtn" style={{ marginLeft: 8 }} disabled={dbusy !== null} onClick={async () => { setDbusy(r.id); setDmsg(''); try { await sendToDrive(r.id) } catch (e: any) { setDmsg('Could not file on Google Drive: ' + e.message) } finally { setDbusy(null); load() } }}>{dbusy === r.id ? 'Filing…' : 'Send to Drive'}</button>}</> : r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} /> Drive</a> : <span className="muted">—</span>}</td>
+          <td onClick={e => e.stopPropagation()}>{r.drive_file_id ? <><button type="button" className="linkbtn" title={r.drive_path ?? r.file_name} onClick={() => viewDoc(r)}><Icon n="file" s={15} /> View</button>{r.drive_url && <a href={r.drive_url} target="_blank" rel="noreferrer" style={{ marginLeft: 8 }} title={'On Google Drive: ' + (r.drive_path ?? '')}><Icon n="folder" s={15} /> Drive</a>}</> : r.file_path ? <><button type="button" className="linkbtn" title={r.file_name} onClick={() => openFile(r.file_path)}><Icon n="file" s={15} /> View</button>{drive?.connected && perms.canWrite && <button type="button" className="linkbtn" style={{ marginLeft: 8 }} disabled={dbusy !== null} onClick={async () => { setDbusy(r.id); setDmsg(''); try { await sendToDrive(r.id) } catch (e: any) { setDmsg('Could not file on Google Drive: ' + e.message) } finally { setDbusy(null); load() } }}>{dbusy === r.id ? 'Filing…' : 'Send to Drive'}</button>}</> : r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} /> Drive</a> : <span className="muted">—</span>}</td>
           <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}><Link to={'/doc/' + r.id}>{r.impact_at ? 'Affects…' : 'Check impact'}</Link></td>
         </tr>)}
       </Table>
