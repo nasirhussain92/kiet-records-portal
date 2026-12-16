@@ -6,7 +6,7 @@ import { Card, CardHead, Btn, Pill, Mono, KV, Empty, Chip } from '../ui'
 import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { WriteUp } from '../WriteUp'
-import { NoticeSheet, MinutesSheet, PrintBar, ordinal } from '../print'
+import { NoticeSheet, MinutesSheet, PrintBar, ordinal, dayDate } from '../print'
 
 type Tab = 'notice' | 'minutes'
 const STATUSES = ['Present', 'Leave', 'Absent', 'In attendance']
@@ -42,7 +42,7 @@ export default function Meeting({ perms }: { perms: Perms }) {
   const setAgenda = (a: Row[]) => set({ agenda: a })
 
   async function save(extra: Row = {}) {
-    const body = { agenda: m!.agenda, attendance: m!.attendance, minutes: m!.minutes, notice_date: m!.notice_date || null, notice_ref: m!.notice_ref || null, notice_note: m!.notice_note || null, meeting_date: m!.meeting_date || null, meeting_time: m!.meeting_time || null, venue: m!.venue || null, notes: m!.notes || null, chaired_by: m!.chaired_by || null, presented_by: m!.presented_by || null, ...extra }
+    const body = { agenda: m!.agenda, attendance: m!.attendance, minutes: m!.minutes, notice_date: m!.notice_date || null, notice_ref: m!.notice_ref || null, notice_note: m!.notice_note || null, meeting_date: m!.meeting_date || null, meeting_time: m!.meeting_time || null, venue: m!.venue || null, notes: m!.notes || null, chaired_by: m!.chaired_by || null, presented_by: m!.presented_by || null, introduction: m!.introduction || null, ...extra }
     const { error } = await supabase.from('meetings').update(body).eq('id', m!.id)
     if (error) { setMsg({ t: error.message, err: true }); return false }
     setMsg({ t: 'Saved.' }); await load(); return true
@@ -61,6 +61,19 @@ export default function Meeting({ perms }: { perms: Perms }) {
     const mins = agenda.map(a => ({ item: a.title, discussion: '', decision: '' }))
     set({ attendance: att, minutes: mins })
     setTab('minutes')
+  }
+  function draftIntro() {
+    const cw = /president/i.test(c!.chair ?? '') ? 'Chair' : 'Convener'
+    const who = (n?: string | null) => { const a = (m!.attendance ?? []).find((x: Row) => x.name === n); return a?.role ? `${n}, ${a.role}` : n }
+    const lines = [
+      `The ${ordinal(m!.meeting_no)} meeting of the ${c!.name} was held on ${dayDate(m!.meeting_date)}${m!.meeting_time ? ' at ' + m!.meeting_time : ''}${m!.venue ? ' in the ' + m!.venue : ''}.`,
+      'The meeting commenced with the recitation from the Holy Quran.',
+      m!.chaired_by && m!.chaired_by !== c!.chair
+        ? `In the absence of the ${cw}, the meeting was chaired by ${who(m!.chaired_by)}. The Chair of the meeting welcomed the members.`
+        : `The ${cw} welcomed the members.`,
+      m!.presented_by ? `The agenda was presented by ${m!.presented_by}.` : '',
+    ].filter(Boolean)
+    set({ introduction: lines.join('\n') })
   }
   async function markHeld() { await save({ status: 'Held' }) }
   async function issueMinutes() {
@@ -144,6 +157,11 @@ export default function Meeting({ perms }: { perms: Perms }) {
           <p style={{ marginTop: 0 }}>The sheet is filled from the notice: members as attendance and the agenda items as headings.</p>
           {perms.canWrite ? <Btn icon="docs" primary onClick={startMinutes}>Start the minutes sheet</Btn> : <Empty>Not started yet.</Empty>}
         </Card> : <>
+          <Card><CardHead title="Introduction" action={!ro ? (m.introduction ? 'Fill again from meeting details' : 'Fill from meeting details') : undefined} onAction={draftIntro} />
+            <label className="fl" style={{ marginTop: 0 }}>Opening paragraphs: when the meeting began, recitation, who chaired, welcome, who presented (one paragraph per line; numbered when printed)
+              <textarea disabled={ro} rows={5} value={m.introduction ?? ''} placeholder="Press “Fill from meeting details” for a first draft" onChange={e => set({ introduction: e.target.value })} /></label>
+            <WriteUp disabled={ro} kind="introduction" value={m.introduction ?? ''} context={{ committee: c.name, meeting: m.meeting_no, date: m.meeting_date, time: m.meeting_time, venue: m.venue, chair_of_committee: c.chair, chaired_by: m.chaired_by || c.chair, presented_by: m.presented_by, present: att.filter(a => ['Present', 'In attendance'].includes(a.status)).map(a => a.name + (a.role ? ', ' + a.role : '')) }} onUse={t => set({ introduction: t })} />
+          </Card>
           {mins.map((x, i) => <Card key={i}><CardHead title={`Agenda Item No. ${i + 1}`} />
             <p style={{ marginTop: 0, fontWeight: 600 }}>{x.item}</p>
             <label className="fl">Discussion (one paragraph per line; numbered when printed)<textarea disabled={ro} rows={4} value={x.discussion} onChange={e => set({ minutes: mins.map((y, j) => j === i ? { ...y, discussion: e.target.value } : y) })} /></label>

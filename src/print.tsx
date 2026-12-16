@@ -54,7 +54,7 @@ export function NoticeSheet({ m, c }: { m: Row; c: Row }) {
 
 export function MinutesSheet({ m, c }: { m: Row; c: Row }) {
   const att: Row[] = m.attendance ?? []
-  const present = att.filter(a => a.status === 'Present'), leave = att.filter(a => a.status === 'Leave'), inAtt = att.filter(a => a.status === 'In attendance')
+  const present = att.filter(a => a.status === 'Present'), leave = att.filter(a => a.status === 'Leave'), inAtt = att.filter(a => a.status === 'In attendance'), absent = att.filter(a => a.status === 'Absent')
   const chairWord = /president/i.test(c.chair ?? '') ? 'Chair' : 'Convener'
   const chair = m.chaired_by || c.chair || ''
   const stood = m.chaired_by && m.chaired_by !== c.chair
@@ -69,8 +69,14 @@ export function MinutesSheet({ m, c }: { m: Row; c: Row }) {
       <tbody>{present.map((a, i) => <tr key={i}><td className="c">{i + 1}</td><td>{a.name}</td><td>{a.role}</td><td>{a.capacity}</td></tr>)}</tbody></table>
     {inAtt.length > 0 && <p><b>In attendance: </b>{inAtt.map(a => a.name + (a.role ? ', ' + a.role : '')).join('; ')}</p>}
     {leave.length > 0 && <p><b>Leave of absence: </b>{leave.map(a => a.name).join('; ')}</p>}
-    {stood && <p>In the absence of the {chairWord}, the meeting was chaired by {m.chaired_by}.</p>}
-    {m.presented_by && <p>The agenda was presented by {m.presented_by}.</p>}
+    {absent.length > 0 && <p><b>Absent: </b>{absent.map(a => a.name).join('; ')}</p>}
+    {m.introduction ? <div className="item">
+      <p className="ih">INTRODUCTION</p>
+      {String(m.introduction).split(/\n+/).filter(Boolean).map((d: string, j: number) => <NumP key={'i' + j} n={++n}>{d}</NumP>)}
+    </div> : <>
+      {stood && <p>In the absence of the {chairWord}, the meeting was chaired by {m.chaired_by}.</p>}
+      {m.presented_by && <p>The agenda was presented by {m.presented_by}.</p>}
+    </>}
     {mins.map((x, i) => <div key={i} className="item">
       <p className="ih">Agenda Item No. {i + 1}: {x.item}</p>
       {(x.discussion ?? '').split(/\n+/).filter(Boolean).map((d: string, j: number) => <NumP key={j} n={++n}>{d}</NumP>)}

@@ -71,6 +71,7 @@ async function generate(parts: unknown[], level: "none" | "low", tag: string): P
 // --- end Gemini ---
 
 const STYLE: Record<string, string> = {
+  introduction: `the INTRODUCTION of the minutes: the opening paragraphs before the agenda items, in formal past-tense minutes English (for example: when and where the meeting was held, that it commenced with the recitation from the Holy Quran and by whom if the notes say so, who chaired it and why if the usual Chair was absent, the welcome remarks, who presented the agenda). One paragraph per line, not numbered, no heading. Use the context only for names, designations, date, time and venue that the notes refer to.`,
   discussion: `the "discussion" part of one agenda item in the minutes. Write formal, past-tense minutes English in the third person ("The Committee was informed that…", "The Registrar apprised the members…", "It was observed that…"). Return one paragraph per point; put each paragraph on its own line. Do not number them (the portal numbers them "1).", "2)." when printing). Do not add a heading.`,
   decision: `the "decision" of one agenda item. Write it as a formal resolution beginning "Resolved that" (several decisions may be separate sentences, each beginning "Further resolved that"). Do not add a heading or the word "Decision".`,
   agenda: `one agenda item title for a meeting notice: a short noun phrase in formal English, no full stop at the end, no numbering.`,

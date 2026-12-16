@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { supabase } from './supabase'
 
-export type WriteKind = 'discussion' | 'decision' | 'agenda' | 'notice' | 'letter' | 'general'
+export type WriteKind = 'introduction' | 'discussion' | 'decision' | 'agenda' | 'notice' | 'letter' | 'general'
 
 export function WriteUp({ value, kind, context, onUse, disabled }: { value: string; kind: WriteKind; context?: Record<string, unknown>; onUse: (t: string) => void; disabled?: boolean }) {
   const [busy, setBusy] = useState(false)
