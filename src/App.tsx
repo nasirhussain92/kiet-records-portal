@@ -103,7 +103,7 @@ export default function App() {
   return (
     <div className="layout">
       <nav className="side" aria-label="Main">
-        <div className="brand"><div className="brand-l">KIET</div><div><b>Records Portal</b><span>Registrar Secretariat</span></div></div>
+        <div className="brand"><div className="brand-l"><img src={import.meta.env.BASE_URL + 'favicon-192.png'} alt="KIET" /></div><div><b>Records Portal</b><span>Registrar Secretariat</span></div></div>
         <div className="nav">
           {NAV.map(([group, items], gi) => <div key={gi} style={{ display: 'contents' }}>
             {group ? <h6>{group}</h6> : <span style={{ height: 6 }} />}
