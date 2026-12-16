@@ -7,7 +7,7 @@ export const KIND_LABEL: Record<string, [string, string]> = {
   calendar: ['Calendar entry', 'calendars'], deadline: ['Deadline', 'calendars'], event: ['Event', 'events'],
   meeting: ['Meeting', 'governance'], policy_new: ['New policy', 'policies'], policy_version: ['Policy version', 'policies'],
   mou: ['MoU', 'linkages'], accreditation: ['Accreditation', 'accreditation'], notice: ['Notice / circular (draft)', 'records'],
-  committee_note: ['Committee record', 'governance'], supersede: ['Mark superseded', 'records'], link: ['Link to document', 'records'],
+  committee_note: ['Committee record', 'governance'], appointment: ['Appointment & term', 'appointments'], supersede: ['Mark superseded', 'records'], link: ['Link to document', 'records'],
   clash: ['Clash', ''],
 }
 
@@ -16,6 +16,7 @@ const clean = (p: Row) => Object.fromEntries(Object.entries(p).filter(([, v]) =>
 export function whereTo(a: Row): string | null {
   const id = a.result_id ?? a.target_id
   switch (a.kind) {
+    case 'appointment': return '/appointments'
     case 'calendar': case 'deadline': return '/calendars'
     case 'event': return '/events'
     case 'meeting': return id ? '/meetings/' + id : '/meetings'
@@ -30,7 +31,7 @@ export function whereTo(a: Row): string | null {
       const t = a.target_table
       if (t === 'documents') return a.target_id ? '/doc/' + a.target_id : '/register'
       if (t === 'meetings') return a.target_id ? '/meetings/' + a.target_id : '/meetings'
-      const m: Record<string, string> = { policies: '/policies', key_dates: '/calendars', events: '/events', mous: '/mous', accreditation: '/accreditation', committees: '/committees', convocations: '/convocation' }
+      const m: Record<string, string> = { appointments: '/appointments', policies: '/policies', key_dates: '/calendars', events: '/events', mous: '/mous', accreditation: '/accreditation', committees: '/committees', convocations: '/convocation' }
       return t ? m[t] ?? null : null
     }
   }
@@ -76,6 +77,12 @@ export async function applyAction(a: Row, doc: Row, p: Row, email: string): Prom
       result = await one(supabase.from('documents').insert({ category: 'Notification', title: p.title, addressed_to: p.addressed_to || null, status: 'Draft', issued_by: 'Registrar Secretariat, KIET', notes: p.body || null, link_module: doc.link_module || null, link_ref: doc.link_ref || null, tags: 'Draft from ' + src }).select('id').single())
       if (result) await supabase.from('document_links').insert({ from_id: result, to_id: doc.id, relation: 'follow-up of' })
       break
+    case 'appointment': {
+      result = await one(supabase.from('appointments').insert(clean({ office: p.office, holder: p.holder, appointed_by: p.appointed_by, authority: p.authority, term: p.term, start_date: p.start_date, end_date: p.end_date, end_basis: p.end_basis || (p.end_date ? 'stated' : 'open'), status: p.status || 'Current', document_id: doc.id, notes: [p.notes, 'Source: ' + src].filter(Boolean).join('\n') })).select('id').single())
+      const prev = Number(p.ends_previous_id ?? a.target_id)
+      if (prev) { const u = await supabase.from('appointments').update({ status: 'Ended', end_date: p.start_date || null }).eq('id', prev).neq('id', result ?? 0); if (u.error) throw u.error }
+      break
+    }
     case 'committee_note': {
       const c = await supabase.from('committees').select('id, notes').eq('code', p.committee_code).single()
       if (c.error) throw new Error('Committee ' + p.committee_code + ' not found')

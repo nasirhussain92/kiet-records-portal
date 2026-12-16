@@ -9,7 +9,7 @@ const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const API = "https://generativelanguage.googleapis.com/v1beta";
-const KINDS = ["calendar", "deadline", "event", "meeting", "policy_new", "policy_version", "mou", "accreditation", "notice", "committee_note", "supersede", "link"];
+const KINDS = ["calendar", "deadline", "event", "meeting", "policy_new", "policy_version", "mou", "accreditation", "notice", "committee_note", "supersede", "link", "appointment"];
 
 function b64(buf: ArrayBuffer) {
   const u = new Uint8Array(buf); let s = ""; const C = 0x8000;
@@ -47,11 +47,13 @@ const thinkingFor = (model: string, level: "none" | "low") =>
 // (Supabase stops a function after about 150 s).
 async function generate(parts: unknown[], level: "none" | "low", tag: string): Promise<{ model: string; out: any }> {
   let last = ""; const start = Date.now();
-  for (const model of await pickModels()) {
+  const all = await pickModels();
+  const order = level === "low" ? [...all.filter(m => !/lite/.test(m)), ...all.filter(m => /lite/.test(m))] : all;
+  for (const model of order) {
     if (Date.now() - start > 80000) break;
     let thinking: Record<string, unknown> | null = thinkingFor(model, level);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 65000);
+      const t0 = Date.now(); const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 50000);
       try {
         const r = await fetch(`${API}/models/${model}:generateContent`, {
           method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
@@ -70,7 +72,7 @@ async function generate(parts: unknown[], level: "none" | "low", tag: string): P
         break;
       } catch (e) {
         const m = String((e as Error)?.message ?? e);
-        if (/Abort/.test(m)) throw new Error("Gemini took too long to answer. Please try again in a minute.");
+        if (/Abort/.test(m)) { if (Date.now() - start < 60000) { last = "timeout on " + model; console.log(tag + " " + model + " timed out, trying next"); break; } throw new Error("Gemini took too long to answer. Please try again in a minute."); }
         if (m.startsWith("Gemini:")) throw e;
         last = m; break;
       } finally { clearTimeout(tm); }
@@ -97,7 +99,7 @@ Deno.serve(async (req) => {
 
     const today = new Date().toISOString().slice(0, 10);
     const back = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
-    const [docs, kd, ev, mt, com, pol, mou, acc, conv, links] = await Promise.all([
+    const [docs, kd, ev, mt, com, pol, mou, acc, conv, links, apps, dl1, dl2] = await Promise.all([
       db.from("documents").select("id,ref_no,title,category,doc_date,issued_by,status,tags,link_module,link_ref").neq("id", doc.id).order("doc_date", { ascending: false, nullsFirst: false }).limit(300),
       db.from("key_dates").select("id,date_from,date_to,title,kind,calendar").gte("date_from", back).order("date_from").limit(200),
       db.from("events").select("id,title,kind,start_date,end_date,venue,partner").gte("start_date", back).limit(100),
@@ -108,11 +110,17 @@ Deno.serve(async (req) => {
       db.from("accreditation").select("id,body,program,decision,status,visit_date,letter_ref"),
       db.from("convocations").select("id,edition,title,status,event_date,venue"),
       db.from("doc_actions").select("kind,title,status,result_id").eq("document_id", doc.id).neq("status", "proposed"),
+      db.from("appointments").select("id,office,holder,appointed_by,start_date,end_date,end_basis,status,document_id"),
+      db.from("document_links").select("to_id,relation").eq("from_id", doc.id),
+      db.from("document_links").select("from_id,relation").eq("to_id", doc.id),
     ]);
     const portal = {
       today, documents: docs.data ?? [], key_dates: kd.data ?? [], events: ev.data ?? [], meetings: mt.data ?? [], committees: com.data ?? [],
       policies: pol.data ?? [], mous: mou.data ?? [], accreditation: acc.data ?? [], convocations: conv.data ?? [],
+      appointments: apps.data ?? [],
+      links_already_recorded: { from_this_document: dl1.data ?? [], to_this_document: dl2.data ?? [] },
       already_decided_for_this_document: links.data ?? [],
+      facts: ["Under the KIET Ordinance 2000 the Chancellor is the Chairman of the Board of Governors (committee code BOG).", "KIET's own reference numbers begin with KIET/ (for example KIET/REG/...)."],
     };
     const me = { id: doc.id, ref_no: doc.ref_no, title: doc.title, category: doc.category, doc_date: doc.doc_date, received_on: doc.received_on, issued_by: doc.issued_by, addressed_to: doc.addressed_to, status: doc.status, tags: doc.tags, notes: doc.notes, summary: doc.ai_summary };
 
@@ -141,12 +149,17 @@ Payload per kind (use these exact keys; dates YYYY-MM-DD):
 - notice: {title, addressed_to, body}  (an internal circular, notice or reply KIET should issue because of this document; body is a short draft in formal English, numbered paragraphs "1)." style)
 - committee_note: {committee_code, note}  (a change the committee record needs, e.g. a new member or term)
 - supersede: {target_table: "documents"|"policies", target_id}  (an existing item this document replaces or cancels)
+- appointment: {office, holder, appointed_by, authority (the legal provision cited, e.g. "Section 10(2), KIET Ordinance 2000"), term (as written, e.g. "three (03) years, with immediate effect"), start_date, end_date|null, end_basis: "stated"|"calculated"|"open", status: "Current"|"Acting", ends_previous_id: id of the current holder of the same office in appointments, or null, notes|null}  (whenever the document appoints, nominates or extends a person in an office or seat)
 - link: {document_id, relation, note|null}  (an existing register entry this document is connected to). relation says what THIS document is to that one: "reply to" | "refers to" | "follow-up of" (this one came after and acts on that one) | "followed up by" (that one came after and acts on this one, e.g. a KIET circular issued because of this letter) | "same subject" | "supersedes"
 Rules:
-- Use only what the document says. Never invent dates, numbers or names. If a date is not in the document, do not propose a calendar, deadline or meeting action.
+- Use only what the document says. Never invent names, numbers or dates. You MAY calculate a date that follows directly from the document (for example a term of "two (02) years" starting on 1 March 2025 ends on 28 February 2027). Mark such a date as calculated (end_basis "calculated", or say "calculated" in the title) and say in the reason how you calculated it.
+- Compare every date that matters with today (${today}). If a term, deadline or validity ends within 90 days of today or has already passed, say so plainly in "understanding", and propose a deadline action for it even if the document itself is old. If the step that follows (renewal, nomination, reply) belongs to KIET, also propose a notice: a short draft letter to start it, addressed to the authority the documents show.
+- If the document appoints a person to an office, always propose an appointment action. If that office has a different current holder in appointments, set ends_previous_id.
+- If the document's own reference number looks mistyped (for example a KIET reference that does not begin with KIET/), report it as a clash.
+- Link related documents both ways: a notification that announces or implements another document on the register is its follow-up. Skip links already recorded.
 - Do not propose something the portal already has (check key_dates, events, meetings, policies, mous, documents). If it exists but differs, report it under clashes instead.
 - Do not repeat anything in already_decided_for_this_document.
-- Prefer few strong actions (at most 8). An empty list is fine.
+- Prefer few strong actions (at most 10). An empty list is fine.
 - A clash is a real conflict: same date already taken by another event, a policy that says otherwise, an older document this one contradicts, a committee record that disagrees.`;
 
     const parts: unknown[] = [{ text: prompt }];
@@ -157,11 +170,11 @@ Rules:
     const { model, out } = await generate(parts, "low", "impact");
 
     const rows: any[] = [];
-    for (const a of (out.actions ?? []).slice(0, 8)) {
+    for (const a of (out.actions ?? []).slice(0, 10)) {
       if (!KINDS.includes(a.kind)) continue;
       const p = a.payload ?? {};
       const tt = a.kind === "supersede" ? p.target_table : a.kind === "link" ? "documents" : a.kind === "mou" && a.target_id ? "mous" : a.kind === "policy_version" ? "policies" : null;
-      const tid = a.kind === "supersede" ? p.target_id : a.kind === "link" ? p.document_id : a.kind === "policy_version" ? p.policy_id : a.target_id ?? null;
+      const tid = a.kind === "supersede" ? p.target_id : a.kind === "link" ? p.document_id : a.kind === "policy_version" ? p.policy_id : a.kind === "appointment" ? (p.ends_previous_id ?? null) : a.target_id ?? null;
       rows.push({ document_id: doc.id, kind: a.kind, severity: "action", title: String(a.title ?? a.kind).slice(0, 300), reason: a.reason ?? null, payload: p, target_table: tt, target_id: tid ?? null });
     }
     for (const c of (out.clashes ?? []).slice(0, 6)) {

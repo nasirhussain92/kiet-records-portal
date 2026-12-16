@@ -5,6 +5,7 @@ import { supabase } from './supabase'
 import { Icon } from './icons'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import Appointments from './pages/Appointments'
 import Documents from './pages/Documents'
 import FileRegister from './pages/FileRegister'
 import Policies from './pages/Policies'
@@ -31,7 +32,7 @@ type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
   ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', '/intake'], ['bell', 'Alerts', null]]],
   ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
-  ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation']]],
+  ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation'], ['clock', 'Appointments & Terms', '/appointments']]],
   ['Institution', [['cal', 'Calendars', '/calendars'], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', '/convocation'], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
   ['', [['spark', 'Ask the Records', null]]],
 ]
@@ -49,6 +50,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/committees\/.+/, 'Committee', 'Committee workspace: notification, members and meetings'],
   [/^\/committees/, 'Committees', 'Every committee, its members, meetings and minutes'],
   [/^\/meetings/, 'Meetings Register', 'All statutory and committee meetings, past and upcoming'],
+  [/^\/appointments/, 'Appointments & Terms', 'Office holders, appointing authority and when each term ends'],
   [/^\/accreditation/, 'Accreditation Journal', 'Status, visits and decisions for every program and body'],
   [/^\/mous/, 'Linkages & MoUs', 'Agreements with universities, bodies and industry, with terms and renewal dates'],
   [/^\/events/, 'Events & Conferences', 'Conferences, seminars, workshops, guest sessions and sports'],
@@ -149,6 +151,7 @@ export default function App() {
               <Route path="/issue" element={G('/issue', <Issue perms={P('/issue')} />)} />
               <Route path="/qr" element={G('/qr', <QrLabels />)} />
               <Route path="/forms" element={G('/forms', <Forms perms={P('/forms')} />)} />
+              <Route path="/appointments" element={G('/appointments', <Appointments perms={P('/appointments')} />)} />
               <Route path="/accreditation" element={G('/accreditation', <Accreditation perms={P('/accreditation')} />)} />
               <Route path="/mous" element={G('/mous', <Linkages perms={P('/mous')} />)} />
               <Route path="/calendars" element={G('/calendars', <Calendars perms={P('/calendars')} />)} />

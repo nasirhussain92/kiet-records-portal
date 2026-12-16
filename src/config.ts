@@ -3,7 +3,7 @@
 /** Route prefix to module. */
 export const ROUTE_MODULE: [RegExp, string][] = [
   [/^\/(documents|register|issue|qr|doc\/)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
-  [/^\/(meetings|committees)/, 'governance'], [/^\/accreditation/, 'accreditation'], [/^\/calendars/, 'calendars'],
+  [/^\/(meetings|committees)/, 'governance'], [/^\/appointments/, 'appointments'], [/^\/accreditation/, 'accreditation'], [/^\/calendars/, 'calendars'],
   [/^\/events/, 'events'], [/^\/convocation/, 'convocation'], [/^\/mous/, 'linkages'], [/^\/navttc/, 'navttc'],
 ]
 export const moduleOf = (path: string) => ROUTE_MODULE.find(([re]) => re.test(path))?.[1]
@@ -66,6 +66,18 @@ export const REGISTERS: Record<string, Register> = {
     { key: 'visit_date', label: 'Visit date', type: 'date', list: true },
     { key: 'intake', label: 'Intake allowed' },
     { key: 'conditions', label: 'Conditions / next step', type: 'textarea' },
+  ]},
+  appointments: { table: 'appointments', title: 'Appointments & Terms', subtitle: 'Office holders, who appointed them, and when each term ends', order: 'end_date', asc: true, fields: [
+    { key: 'office', label: 'Office', list: true, required: true },
+    { key: 'holder', label: 'Office holder', list: true, required: true },
+    { key: 'appointed_by', label: 'Appointed by' },
+    { key: 'authority', label: 'Under (provision)' },
+    { key: 'term', label: 'Term (as written)' },
+    { key: 'start_date', label: 'From', type: 'date', list: true },
+    { key: 'end_date', label: 'Until', type: 'date', list: true },
+    { key: 'end_basis', label: 'End date is', type: 'select', options: ['stated', 'calculated', 'open'] },
+    { key: 'status', label: 'Status', type: 'select', options: ['Current', 'Acting', 'Renewal in process', 'Ended'], list: true },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
   ]},
   key_dates: { table: 'key_dates', title: 'Calendars', subtitle: 'Academic calendar, holidays and key dates', order: 'date_from', asc: true, fields: [
     { key: 'date_from', label: 'Date (from)', type: 'date', list: true, required: true },

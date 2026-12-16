@@ -19,7 +19,7 @@ function ActionCard({ a, doc, canAct, email, onDone }: { a: Row; doc: Row; canAc
   const [edit, setEdit] = useState(false)
   const [kl, mod] = KIND_LABEL[a.kind] ?? [a.kind, '']
   const to = whereTo(a)
-  const keys = Object.keys(p).filter(k => !['target_table', 'target_id', 'document_id', 'policy_id'].includes(k))
+  const keys = Object.keys(p).filter(k => !['target_table', 'target_id', 'document_id', 'policy_id', 'ends_previous_id'].includes(k))
   const go = async (fn: () => Promise<unknown>) => { setBusy(true); setErr(''); try { await fn(); onDone() } catch (e: any) { setErr(e?.message ?? String(e)) } finally { setBusy(false) } }
   const done = a.status !== 'proposed'
   return <div className="card" style={{ margin: '0 0 12px', padding: 14, opacity: a.status === 'dismissed' ? 0.6 : 1, background: a.severity === 'clash' ? '#FFF4F2' : undefined }}>
