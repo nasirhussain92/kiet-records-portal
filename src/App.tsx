@@ -6,6 +6,7 @@ import { Icon } from './icons'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import Appointments from './pages/Appointments'
+import { driveStatus } from './drive'
 import Documents from './pages/Documents'
 import FileRegister from './pages/FileRegister'
 import Policies from './pages/Policies'
@@ -68,6 +69,7 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [role, setRole] = useState<string | null>(null)
   const [name, setName] = useState<string>('')
+  const [driveOn, setDriveOn] = useState(false)
   const [q, setQ] = useState('')
   const [mods, setMods] = useState<Record<string, string>>({})
 
@@ -81,6 +83,7 @@ export default function App() {
     supabase.from('app_users').select('role, full_name').eq('email', session.user.email ?? '').maybeSingle()
       .then(({ data }) => { setRole(data?.role ?? 'none'); setName(data?.full_name ?? '') })
     supabase.rpc('my_modules').then(({ data }) => setMods((data as Record<string, string>) ?? {}))
+    driveStatus().then(st => setDriveOn(!!st.connected))
   }, [session])
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
 
@@ -118,7 +121,7 @@ export default function App() {
           {sees('/qr') ? <NavLink to="/qr"><Icon n="qr" /><span>QR Labels</span></NavLink> : null}
           {perms.isAdmin ? <NavLink to="/users"><Icon n="users" /><span>Users &amp; Roles</span></NavLink> : null}
         </div>
-        <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>Signed files stay in the Secretariat&#39;s Drive. The portal keeps the index and links.</div>
+        <div className="side-foot"><b><Icon n="folder" s={16} />Google Drive</b>{driveOn ? 'Every upload is filed on the Records Shared Drive by section and year. The portal keeps the index.' : 'Google Drive is not connected yet. Uploads are kept in the portal until it is.'}</div>
       </nav>
       <div className="main">
         <header className="topbar">

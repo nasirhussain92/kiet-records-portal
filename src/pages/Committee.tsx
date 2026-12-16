@@ -55,7 +55,7 @@ export default function Committee({ perms }: { perms: Perms }) {
         </Card>
         <Card><CardHead title="Related documents" />
           {rel.length ? rel.map(d => <div key={d.id} className="doccell" style={{ marginBottom: 10 }}><Icon n="file" /><div><b>{d.title}</b><Sub>{fmtDate(d.doc_date)} · {d.category ?? ''}{d.ref_no ? ' · ' + d.ref_no : ''}</Sub>
-            <div style={{ marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>{d.file_path && <button type="button" className="linkbtn" onClick={() => openFile(d.file_path)}>View file</button>}{d.drive_url && <a href={d.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + d.id}>Details</Link></div></div></div>)
+            <div style={{ marginTop: 4, display: 'flex', gap: 12, flexWrap: 'wrap' }}>{d.file_path ? <button type="button" className="linkbtn" onClick={() => openFile(d.file_path)}>View file</button> : d.drive_url ? <a href={d.drive_url} target="_blank" rel="noreferrer">View file</a> : null}{d.drive_url && <a href={d.drive_url} target="_blank" rel="noreferrer">Open on Drive</a>}<Link to={'/register?open=' + d.id}>Details</Link></div></div></div>)
             : <Empty>Documents uploaded with “Related to: Governance” and this committee’s code ({code}) appear here.</Empty>}
         </Card>
       </div>

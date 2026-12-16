@@ -5,6 +5,7 @@ import { Card, CardHead, Btn, Pill, Mono, Sub, Table, Empty } from '../ui'
 import { Icon } from '../icons'
 import { REGISTERS } from '../config'
 import { fmtDate } from '../util'
+import { sendToDrive, driveStatus } from '../drive'
 import { openFile, fmtSize } from '../files'
 import type { Row } from '../useRegister'
 
@@ -105,7 +106,12 @@ export default function Intake() {
         if (!attachTo.ai_summary && ai.summary) { fill.ai_summary = ai.summary; fill.ai_model = ai.model ?? null }
         if (Object.keys(fill).length) await supabase.from('documents').update(fill).eq('id', id)
       }
-      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path })
+      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path, drive: 'pending' })
+      driveStatus().then(st => {
+        if (!st.connected) { setDone(d => d && d.id === id ? { ...d, drive: 'off' } : d); return }
+        sendToDrive(id).then(r => setDone(d => d && d.id === id ? { ...d, drive: 'ok', drive_url: r.drive_url, drive_path: r.path } : d))
+          .catch(e => setDone(d => d && d.id === id ? { ...d, drive: 'err', drive_err: e.message } : d))
+      })
       setFile(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
       loadRecent()
     } catch (e: any) {
@@ -153,7 +159,8 @@ export default function Intake() {
           {dup && <div className="msg" style={{ background: '#FFF6E0' }}><b>{dup.ref_no}</b> is already on the register: “{dup.title}”{dup.file_path ? ' (a file is already attached)' : ' (no file attached yet)'}.
             {!dup.file_path && <> <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => save(dup)}>Attach this file to that entry instead</button></>}</div>}
           {err && <div className="msg err">{err}</div>}
-          {done && <div className="msg ok">Uploaded{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>
+          {done && <div className="msg ok">Uploaded{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · {done.drive === 'ok' ? <a href={done.drive_url} target="_blank" rel="noreferrer">Open on Drive</a> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
+            <div className="muted" style={{ marginTop: 6, fontSize: 13 }}>{done.drive === 'pending' ? 'Filing on Google Drive…' : done.drive === 'ok' ? 'Filed on Google Drive: ' + done.drive_path : done.drive === 'off' ? 'Google Drive is not connected yet, so the file is kept in the portal for now.' : done.drive === 'err' ? 'Could not file on Google Drive: ' + done.drive_err + '. It stays in the portal; use “Send to Drive” on the File Register.' : ''}</div>
             <div style={{ marginTop: 8 }}><Btn primary icon="search" to={'/doc/' + done.id + '?run=1'}>See what this document affects</Btn></div></div>}
           <div className="actions"><span style={{ flex: 1 }} /><Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn></div>
         </Card>

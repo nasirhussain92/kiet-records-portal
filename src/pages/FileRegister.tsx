@@ -6,12 +6,17 @@ import { Icon } from '../icons'
 import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
 import { openFile } from '../files'
+import { driveStatus, sendToDrive, sendPending } from '../drive'
 
 export default function FileRegister({ perms }: { perms: Perms }) {
   const [sp, setSp] = useSearchParams()
-  const { rows, loaded, open, add, modal } = useRegister('documents', perms)
+  const { rows, loaded, open, add, modal, load } = useRegister('documents', perms)
   const [cat, setCat] = useState('All')
   const [q, setQ] = useState('')
+  const [drive, setDrive] = useState<{ connected: boolean } | null>(null)
+  const [dmsg, setDmsg] = useState('')
+  const [dbusy, setDbusy] = useState<number | 'all' | null>(null)
+  useEffect(() => { driveStatus().then(setDrive) }, [])
 
   useEffect(() => {
     if (!loaded) return
@@ -39,6 +44,14 @@ export default function FileRegister({ perms }: { perms: Perms }) {
       <Stat label="Without a reference" value={rows.length - withRef} note="Notices and drafts" icon="alert" />
       <Stat label="QR verifiable" value={withRef} note="Public check by reference" icon="qr" />
     </div>
+    {(() => { const waiting = rows.filter(r => r.file_path && !r.drive_file_id).length
+      if (!drive) return null
+      if (!drive.connected) return <div className="msg">Google Drive is not connected yet. Uploaded files are kept in the portal until it is; they will then be filed on the Records Shared Drive.</div>
+      return (waiting > 0 || dmsg) ? <div className="msg">{waiting > 0 && <>{waiting} file{waiting === 1 ? '' : 's'} not yet on Google Drive. {perms.canWrite && <button type="button" className="linkbtn" disabled={dbusy !== null} onClick={async () => {
+        setDbusy('all'); setDmsg('')
+        try { let left = waiting, n = 0; while (left > 0 && n < 40) { const r = await sendPending(); left = r.remaining; n++; const bad = (r.done ?? []).filter((x: any) => x.error); if (bad.length) { setDmsg('Some files could not be filed: ' + bad[0].error); break } } if (left === 0) setDmsg('All files are filed on Google Drive.') }
+        catch (e: any) { setDmsg('Could not file on Google Drive: ' + e.message) } finally { setDbusy(null); load() }
+      }}>{dbusy === 'all' ? 'Filing…' : 'File them all on Drive'}</button>}</>} {dmsg}</div> : null })()}
     <Card><CardHead title="File register" />
       <label className="bigsearch" style={{ marginBottom: 12, height: 42 }}><Icon n="search" s={17} /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by reference, subject or office" aria-label="Filter register" /></label>
       <Table head={['Reference', 'Subject', 'Date', 'Issued by', 'Type', 'Status', 'File', '']} min={960}>
@@ -49,7 +62,7 @@ export default function FileRegister({ perms }: { perms: Perms }) {
           <td>{r.issued_by}</td>
           <td><Pill tone={catTone(r.category)}>{r.category ?? '—'}</Pill></td>
           <td><Pill>{r.status ?? '—'}</Pill></td>
-          <td onClick={e => e.stopPropagation()}>{r.file_path ? <button type="button" className="linkbtn" title={r.file_name} onClick={() => openFile(r.file_path)}><Icon n="file" s={15} /> View</button> : r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} /> Drive</a> : <span className="muted">—</span>}</td>
+          <td onClick={e => e.stopPropagation()}>{r.drive_file_id && r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer" title={r.drive_path}><Icon n="folder" s={15} /> Drive</a> : r.file_path ? <><button type="button" className="linkbtn" title={r.file_name} onClick={() => openFile(r.file_path)}><Icon n="file" s={15} /> View</button>{drive?.connected && perms.canWrite && <button type="button" className="linkbtn" style={{ marginLeft: 8 }} disabled={dbusy !== null} onClick={async () => { setDbusy(r.id); setDmsg(''); try { await sendToDrive(r.id) } catch (e: any) { setDmsg('Could not file on Google Drive: ' + e.message) } finally { setDbusy(null); load() } }}>{dbusy === r.id ? 'Filing…' : 'Send to Drive'}</button>}</> : r.drive_url ? <a href={r.drive_url} target="_blank" rel="noreferrer"><Icon n="folder" s={15} /> Drive</a> : <span className="muted">—</span>}</td>
           <td onClick={e => e.stopPropagation()} style={{ whiteSpace: 'nowrap' }}><Link to={'/doc/' + r.id}>{r.impact_at ? 'Affects…' : 'Check impact'}</Link></td>
         </tr>)}
       </Table>

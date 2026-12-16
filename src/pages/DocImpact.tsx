@@ -128,7 +128,7 @@ export default function DocImpact({ canAct }: { canAct: boolean }) {
         {doc.addressed_to && <KV k="To">{doc.addressed_to}</KV>}
         <KV k="Type"><Pill>{doc.category ?? '—'}</Pill> <Pill>{doc.status ?? '—'}</Pill></KV>
         <div className="actions">
-          {doc.file_path && <Btn icon="file" onClick={() => openFile(doc.file_path)}>View file</Btn>}
+          {doc.file_path ? <Btn icon="file" onClick={() => openFile(doc.file_path)}>View file</Btn> : doc.drive_url ? <a className="btn" href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a> : null}
           <Btn to={'/register?open=' + doc.id}>Register entry</Btn>
         </div>
       </Card>
