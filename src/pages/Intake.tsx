@@ -8,6 +8,7 @@ import { fmtDate } from '../util'
 import { sendToDrive, driveStatus, viewDoc } from '../drive'
 import { openFile, fmtSize } from '../files'
 import type { Row } from '../useRegister'
+import { canJoin, joinToPdf } from '../combine'
 
 const CATS = REGISTERS.documents.fields.find(f => f.key === 'category')!.options!
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.pptx'
@@ -18,7 +19,11 @@ const guessTitle = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[_]+/
 
 export default function Intake() {
   const [modules, setModules] = useState<[string, string][]>([])
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const file = files[0] ?? null
+  const [preFor, setPreFor] = useState<File | null>(null)
+  const [addMode, setAddMode] = useState<'add' | 'replace'>('add')
+  const [stage, setStage] = useState('')
   const [f, setF] = useState<Row>(blank())
   const [dup, setDup] = useState<Row | null>(null)
   const [busy, setBusy] = useState(false)
@@ -58,7 +63,7 @@ export default function Intake() {
       const path = newPath(x)
       const up = await supabase.storage.from('records').upload(path, x, { contentType: x.type || undefined, upsert: false })
       if (up.error) throw up.error
-      setPreUp(path)
+      setPreUp(path); setPreFor(x)
       const { data, error } = await supabase.functions.invoke('intake-ai', { body: { path, mime: x.type } })
       if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { if (/non-2xx/.test(m)) m = 'the reading service took too long or was busy. Please try again in a minute' } throw new Error(m) }
       const r = (data as any).result ?? {}
@@ -77,11 +82,18 @@ export default function Intake() {
   }
   function pick(fl?: FileList | null) {
     setErr(''); setDone(null)
-    const x = fl?.[0]; if (!x) return
-    if (x.size > MAX) { setErr('The file is larger than 25 MB. Please compress or split it.'); return }
-    setFile(x); setAi(null); setPreUp(null); if (!f.title) set('title', guessTitle(x.name))
-    if (aiOn && /pdf|image\//.test(x.type)) readWithAi(x)
+    const add = Array.from(fl ?? []); if (!add.length) return
+    const big = add.find(x => x.size > MAX); if (big) { setErr(big.name + ' is larger than 25 MB. Please compress or split it.'); return }
+    const next = [...files, ...add.filter(x => !files.some(y => y.name === x.name && y.size === x.size))]
+    setFiles(next)
+    if (!f.title && !attachId) set('title', guessTitle(next[0].name))
+    // Read the first PDF or scan (normally the covering letter) to fill in the details.
+    const first = next.find(canJoin)
+    if (aiOn && first && !ai && !reading && first !== preFor && /pdf|image\//.test(first.type)) readWithAi(first)
+    if (inp.current) inp.current.value = ''
   }
+  const move = (i: number, d: number) => setFiles(x => { const y = [...x]; const j = i + d; if (j < 0 || j >= y.length) return x; [y[i], y[j]] = [y[j], y[i]]; return y })
+  const drop = (i: number) => setFiles(x => x.filter((_, k) => k !== i))
   function changeCat(c: string) {
     setF(x => ({ ...x, category: c, status: c === 'Incoming letter' ? 'Received' : x.status === 'Received' ? 'Issued' : x.status, addressed_to: c === 'Incoming letter' ? (x.addressed_to || 'Registrar, KIET') : x.addressed_to === 'Registrar, KIET' ? '' : x.addressed_to, issued_by: c !== 'Incoming letter' && !x.issued_by ? 'Registrar, KIET' : x.issued_by }))
   }
@@ -100,33 +112,50 @@ export default function Intake() {
         if (error) throw error
         id = data.id
       }
-      let path = preUp
-      if (!path) {
-        path = newPath(file)
-        const up = await supabase.storage.from('records').upload(path, file, { contentType: file.type || undefined, upsert: false })
-        if (up.error) throw up.error
+      const title = String(attachTo?.title ?? f.title ?? 'Document').trim()
+      const joinable = files.filter(canJoin), others = files.filter(x => !canJoin(x))
+      let main: File | null = null
+      if (joinable.length === 1) main = joinable[0]
+      else if (joinable.length > 1) { setStage('Joining ' + joinable.length + ' files into one PDF…'); main = await joinToPdf(joinable, title.slice(0, 80)) }
+      else main = others.shift() ?? null
+      if (!main) throw new Error('Choose a file to upload.')
+      const upload = async (x: File) => { const pth = newPath(x); const up = await supabase.storage.from('records').upload(pth, x, { contentType: x.type || undefined, upsert: false }); if (up.error) throw up.error; return pth }
+      const asSupporting = !!attachTo && !!(attachTo.file_path || attachTo.drive_file_id) && addMode === 'add'
+      setStage('Uploading…')
+      let path: string
+      if (preUp && preFor === main) path = preUp
+      else { path = await upload(main); if (preUp) supabase.storage.from('records').remove([preUp]) }
+      const extra: File[] = asSupporting ? [main, ...others] : others
+      if (!asSupporting) {
+        const at = await supabase.rpc('attach_file', { p_id: id, p_path: path, p_name: main.name, p_size: main.size, p_type: main.type || null })
+        if (at.error) throw at.error
       }
-      const at = await supabase.rpc('attach_file', { p_id: id, p_path: path, p_name: file.name, p_size: file.size, p_type: file.type || null })
-      if (at.error) throw at.error
+      for (let k = 0; k < extra.length; k++) {
+        const x = extra[k]
+        const pth = asSupporting && k === 0 ? path : await upload(x)
+        const ins = await supabase.from('document_files').insert({ document_id: id, label: joinable.length > 1 && x === main ? 'Joined annexures' : null, file_path: pth, file_name: x.name, file_size: x.size, file_type: x.type || null, sort: k })
+        if (ins.error) throw ins.error
+      }
+      setStage('')
       if (attachTo && ai) {
         const fill: Row = {}
         if (!attachTo.content_text && ai.full_text) fill.content_text = ai.full_text
         if (!attachTo.ai_summary && ai.summary) { fill.ai_summary = ai.summary; fill.ai_model = ai.model ?? null }
         if (Object.keys(fill).length) await supabase.from('documents').update(fill).eq('id', id)
       }
-      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path, drive: 'pending' })
+      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path, drive: 'pending', joined: joinable.length > 1 ? joinable.length : 0, extra: extra.length, supporting: asSupporting })
       driveStatus().then(st => {
         if (!st.connected) { setDone(d => d && d.id === id ? { ...d, drive: 'off' } : d); return }
         sendToDrive(id).then(r => setDone(d => d && d.id === id ? { ...d, drive: 'ok', drive_url: r.drive_url, drive_path: r.path } : d))
           .catch(e => setDone(d => d && d.id === id ? { ...d, drive: 'err', drive_err: e.message } : d))
       })
-      setFile(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
+      setFiles([]); setPreFor(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
       if (attachTo && attachId) { setTarget(null); nav('/intake', { replace: true }) }
       loadRecent()
     } catch (e: any) {
       const m = e?.message ?? String(e)
       setErr(/documents_ref_no_key|duplicate key/.test(m) ? 'This reference number is already on the register. Attach the file to that entry, or change the reference number.' : m)
-    } finally { setBusy(false) }
+    } finally { setBusy(false); setStage('') }
   }
 
   const incoming = f.category === 'Incoming letter'
@@ -136,7 +165,9 @@ export default function Intake() {
         <Card><CardHead title={attachId ? 'Attach a file to an entry' : 'Upload a document'} />
           {attachId && (target ? <div className="msg" style={{ marginTop: 0, marginBottom: 12, background: '#EEF6FF' }}>
             Attaching to: <b>{target.title}</b>{target.ref_no ? <> · <Mono>{target.ref_no}</Mono></> : null}{target.doc_date ? ' · ' + fmtDate(target.doc_date) : ''}
-            {(target.file_path || target.drive_file_id) && <div style={{ marginTop: 6, color: '#9B1C1C' }}>This entry already has a file. Attaching another replaces the link to the earlier one.</div>}
+            {(target.file_path || target.drive_file_id) && <div style={{ marginTop: 8 }}>This entry already has a file.
+              <label style={{ display: 'block', marginTop: 4, fontWeight: 400 }}><input type="radio" checked={addMode === 'add'} onChange={() => setAddMode('add')} /> Add these as supporting files (keep the main file)</label>
+              <label style={{ display: 'block', fontWeight: 400 }}><input type="radio" checked={addMode === 'replace'} onChange={() => setAddMode('replace')} /> Replace the main file</label></div>}
             <div style={{ marginTop: 6 }}><Link to="/intake" replace>Cancel, upload a new document instead</Link></div>
           </div> : <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Loading the entry…</div>)}
           <div role="button" tabIndex={0} aria-label="Choose a file to upload, or drop it here"
@@ -144,10 +175,23 @@ export default function Intake() {
             onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files) }}
             style={{ border: '2px dashed ' + (drag ? 'var(--brand, #1F3A8A)' : '#C9CEDB'), borderRadius: 12, padding: '22px 16px', textAlign: 'center', cursor: 'pointer', background: drag ? '#EEF1FA' : 'transparent', marginBottom: 14 }}>
             <Icon n="upload" s={26} />
-            {file ? <div style={{ marginTop: 6 }}><b>{file.name}</b><Sub>{fmtSize(file.size)} · click to choose another file</Sub></div>
-              : <div style={{ marginTop: 6 }}><b>Drop a scan or file here, or click to choose</b><Sub>PDF, image, Word, Excel or PowerPoint, up to 25 MB</Sub></div>}
-            <input ref={inp} type="file" accept={ACCEPT} hidden onChange={e => pick(e.target.files)} />
+            {files.length ? <div style={{ marginTop: 6 }}><b>Add more files</b><Sub>Drop them here or click to choose</Sub></div>
+              : <div style={{ marginTop: 6 }}><b>Drop the scan or file here, or click to choose</b><Sub>You can choose several: the letter and its annexures. PDF, image, Word, Excel or PowerPoint, up to 25 MB each</Sub></div>}
+            <input ref={inp} type="file" accept={ACCEPT} multiple hidden onChange={e => pick(e.target.files)} />
           </div>
+          {files.length > 0 && (() => { const nj = files.filter(canJoin).length, no = files.length - nj
+            return <div style={{ marginBottom: 14 }}>
+              <ol style={{ margin: 0, paddingLeft: 22 }}>{files.map((x, i) => <li key={x.name + x.size} style={{ padding: '4px 0' }}>
+                <b>{x.name}</b> <span className="muted">· {fmtSize(x.size)}{!canJoin(x) ? ' · kept as a separate file' : ''}</span>
+                <span style={{ marginLeft: 10, whiteSpace: 'nowrap' }}>
+                  <button type="button" className="linkbtn" disabled={i === 0} onClick={() => move(i, -1)} aria-label={'Move ' + x.name + ' up'}>↑</button>{' '}
+                  <button type="button" className="linkbtn" disabled={i === files.length - 1} onClick={() => move(i, 1)} aria-label={'Move ' + x.name + ' down'}>↓</button>{' '}
+                  <button type="button" className="linkbtn" onClick={() => drop(i)} aria-label={'Remove ' + x.name}>Remove</button></span>
+              </li>)}</ol>
+              <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+                {nj > 1 ? `The ${nj} PDFs and pictures will be joined into one PDF in this order (letter first, then annexures). ` : ''}
+                {no > 0 ? `${no === 1 ? 'The Word/Excel/PowerPoint file' : 'The ' + no + ' Word/Excel/PowerPoint files'} cannot be joined into the PDF${nj ? ' and will be kept with the entry as supporting files' : ''}. To include ${no === 1 ? 'it' : 'them'} in the PDF, save as PDF from Word first (File → Save As → PDF).` : ''}
+              </div></div> })()}
           {aiOn === false && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Automatic reading is off: the Gemini key is not set for the portal (Supabase, kiet-records-portal, Edge Functions, Secrets, GEMINI_API_KEY). Fill in the details by hand.</div>}
           {aiOn && !file && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>PDFs and scans are read automatically: the details below fill themselves in for you to check.</div>}
           {reading && <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Reading the document… this takes a few seconds.</div>}
@@ -173,9 +217,10 @@ export default function Intake() {
           </div>}
           {!attachId && dup && <div className="msg" style={{ background: '#FFF6E0' }}><b>{dup.ref_no}</b> is already on the register: “{dup.title}”{dup.file_path ? ' (a file is already attached)' : ' (no file attached yet)'}.
             {!dup.file_path && <> <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => save(dup)}>Attach this file to that entry instead</button></>}</div>}
+          {stage && <div className="msg">{stage}</div>}
           {err && <div className="msg err">{err}</div>}
-          {done && <div className="msg ok">Uploaded{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · {done.drive === 'ok' ? <button type="button" className="linkbtn" onClick={() => viewDoc({ id: done.id, drive_file_id: 'filed', drive_url: done.drive_url })}>View file</button> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
-            <div className="muted" style={{ marginTop: 6, fontSize: 13 }}>{done.drive === 'pending' ? 'Filing on Google Drive…' : done.drive === 'ok' ? 'Filed on Google Drive: ' + done.drive_path : done.drive === 'off' ? 'Google Drive is not connected yet, so the file is kept in the portal for now.' : done.drive === 'err' ? 'Could not file on Google Drive: ' + done.drive_err + '. It stays in the portal; use “Send to Drive” on the File Register.' : ''}</div>
+          {done && <div className="msg ok">{done.supporting ? 'Supporting files added' : done.joined ? `Joined ${done.joined} files into one PDF and uploaded` : 'Uploaded'}{done.extra && !done.supporting ? ` (+${done.extra} supporting file${done.extra > 1 ? 's' : ''})` : ''}{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · {done.drive === 'ok' ? <button type="button" className="linkbtn" onClick={() => viewDoc({ id: done.id, drive_file_id: 'filed', drive_url: done.drive_url })}>View file</button> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
+            <div className="muted" style={{ marginTop: 6, fontSize: 13 }}>{done.drive === 'pending' ? 'Filing on Google Drive…' : done.drive === 'ok' ? 'Filed on Google Drive' + (done.drive_path ? ': ' + done.drive_path : '') : done.drive === 'off' ? 'Google Drive is not connected yet, so the file is kept in the portal for now.' : done.drive === 'err' ? 'Could not file on Google Drive: ' + done.drive_err + '. It stays in the portal; use “Send to Drive” on the File Register.' : ''}</div>
             <div style={{ marginTop: 8 }}><Btn primary icon="search" to={'/doc/' + done.id + '?run=1'}>See what this document affects</Btn></div></div>}
           <div className="actions"><span style={{ flex: 1 }} />{attachId ? <Btn icon="upload" primary disabled={busy || reading || !file || !target} onClick={() => target && save(target)}>{busy ? 'Attaching…' : 'Attach to this entry'}</Btn> : <Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn>}</div>
         </Card>

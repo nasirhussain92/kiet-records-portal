@@ -23,14 +23,15 @@ export async function connectDrive(loginHint = 'asst.registrar@kiet.edu.pk') {
 }
 
 /** Open a filed record: from Drive through the portal (no Drive access needed), else the portal copy. */
-export async function viewDoc(d: { [k: string]: any }) {
+export const viewSupporting = (x: { [k: string]: any }) => viewDoc(x, { action: 'view', file_id: x.id })
+export async function viewDoc(d: { [k: string]: any }, req?: Record<string, unknown>) {
   if (d.file_path) return openFile(d.file_path)
   if (!d.drive_file_id) { if (d.drive_url) window.open(d.drive_url, '_blank'); return }
   const w = window.open('', '_blank')
   if (w) w.document.write('<p style="font:15px system-ui;padding:24px;color:#555">Opening the file…</p>')
   try {
     const { data: s } = await supabase.auth.getSession()
-    const r = await fetch(SUPABASE_URL + '/functions/v1/drive-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.session?.access_token ?? ''), apikey: SUPABASE_KEY }, body: JSON.stringify({ action: 'view', document_id: d.id }) })
+    const r = await fetch(SUPABASE_URL + '/functions/v1/drive-sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (s.session?.access_token ?? ''), apikey: SUPABASE_KEY }, body: JSON.stringify(req ?? { action: 'view', document_id: d.id }) })
     if (!r.ok) { let m = 'Google Drive ' + r.status; try { m = (await r.json()).error ?? m } catch { /* keep */ } throw new Error(m) }
     const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? 'application/octet-stream' }))
     if (w) w.location.href = url; else window.location.href = url

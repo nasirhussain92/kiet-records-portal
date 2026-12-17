@@ -3,7 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { Card, CardHead, Btn, Pill, Mono, Sub, KV, Empty } from '../ui'
 import { fmtDate } from '../util'
-import { viewDoc } from '../drive'
+import { viewDoc, viewSupporting } from '../drive'
+import { fmtSize } from '../files'
 import { KIND_LABEL, applyAction, dismissAction, whereTo } from '../impact'
 import type { Row } from '../useRegister'
 import { WriteUp } from '../WriteUp'
@@ -59,14 +60,17 @@ export default function DocImpact({ canAct }: { canAct: boolean }) {
   const [err, setErr] = useState('')
   const [showOld, setShowOld] = useState(false)
   const started = useRef(false)
+  const [extra, setExtra] = useState<any[]>([])
 
   const load = async () => {
-    const [d, a, l1, l2] = await Promise.all([
+    const [d, a, l1, l2, sf] = await Promise.all([
       supabase.from('documents').select('*').eq('id', id).single(),
       supabase.from('doc_actions').select('*').eq('document_id', id).order('severity').order('id'),
       supabase.from('document_links').select('relation, note, to:to_id(id, ref_no, title, doc_date, status)').eq('from_id', id),
       supabase.from('document_links').select('relation, note, from:from_id(id, ref_no, title, doc_date, status)').eq('to_id', id),
+      supabase.from('document_files').select('*').eq('document_id', id).order('sort').order('id'),
     ])
+    setExtra(sf.data ?? [])
     setDoc(d.data ?? null); setActs(a.data ?? [])
     setLinks([...(l1.data ?? []).map((x: any) => ({ ...x.to, relation: x.relation, dir: 'out' })), ...(l2.data ?? []).map((x: any) => ({ ...x.from, relation: x.relation, dir: 'in' }))])
   }
@@ -131,6 +135,9 @@ export default function DocImpact({ canAct }: { canAct: boolean }) {
           {doc.file_path || doc.drive_file_id ? <Btn icon="file" onClick={() => viewDoc(doc)}>View file</Btn> : doc.drive_url ? <a className="btn" href={doc.drive_url} target="_blank" rel="noreferrer">Open on Drive</a> : canAct ? <Btn icon="upload" to={'/intake?attach=' + doc.id}>Attach file</Btn> : null}
           <Btn to={'/register?open=' + doc.id}>Register entry</Btn>
         </div>
+        {extra.length > 0 && <div style={{ marginTop: 12 }}><b style={{ display: 'block', marginBottom: 4 }}>Supporting files</b>
+          {extra.map(x => <div key={x.id} style={{ padding: '3px 0' }}><button type="button" className="linkbtn" onClick={() => viewSupporting(x)}>{x.file_name}</button> <span className="muted" style={{ fontSize: 13 }}>{x.label ? x.label + ' · ' : ''}{fmtSize(x.file_size)}</span></div>)}</div>}
+        {canAct && (doc.file_path || doc.drive_file_id) && <div style={{ marginTop: 10 }}><a href={'#/intake?attach=' + doc.id}>Add supporting files</a></div>}
       </Card>
       <Card><CardHead title="Connected documents" />
         {links.length ? links.map((l, i) => <div key={i} style={{ marginBottom: 10 }}>

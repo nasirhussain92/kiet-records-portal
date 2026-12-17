@@ -12,8 +12,8 @@
 //
 // Actions: GET → status; GET ?code&state → Google's return after "Allow";
 // POST {action:'connect', return_to} / {action:'disconnect'} (admins);
-// POST {action:'view', document_id} → the file's bytes (anyone who can read the register);
-// POST {document_id} or {pending:true} → file on Drive (anyone who can upload).
+// POST {action:'view', document_id | file_id} → the file's bytes (anyone who can read the register);
+// POST {document_id} or {pending:true} → file on Drive, main file and supporting files (anyone who can upload).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Expose-Headers": "content-type, content-disposition" };
@@ -117,32 +117,63 @@ async function root(db: any, c: Conn): Promise<string> {
 
 const clean = (s: string) => s.replace(/[\\/:*?"<>|\r\n\t]+/g, "-").replace(/\s+/g, " ").trim();
 
-async function sync(db: any, c: Conn, doc: any) {
-  if (!doc.file_path) return { id: doc.id, skipped: "no file in the portal" };
-  if (doc.drive_file_id) return { id: doc.id, skipped: "already on Drive" };
-  const dl = await db.storage.from("records").download(doc.file_path);
-  if (dl.error) throw new Error("Could not read the portal copy: " + dl.error.message);
-  const bytes = new Uint8Array(await dl.data.arrayBuffer());
-  const date = doc.doc_date || doc.received_on || String(doc.created_at ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10);
-  const section = SECTIONS[doc.link_module ?? ""] ?? SECTIONS.records;
-  const year = date.slice(0, 4);
-  const ext = (doc.file_name ?? doc.file_path).match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? "";
-  const name = clean([date, doc.ref_no, doc.title].filter(Boolean).join(" – ")).slice(0, 160) + ext;
-  const parent = await folder(c, await folder(c, await root(db, c), section), year);
+async function put(c: Conn, parent: string, name: string, bytes: Uint8Array, type: string, description: string, props: Record<string, string>) {
   const start = await g(c, `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink`, {
-    method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": doc.file_type || "application/octet-stream", "X-Upload-Content-Length": String(bytes.length) },
-    body: JSON.stringify({ name, parents: [parent], description: [doc.ref_no, doc.title, "KIET Records Portal entry " + doc.id].filter(Boolean).join(" | "), appProperties: { kiet_record_id: String(doc.id) } }),
+    method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": type, "X-Upload-Content-Length": String(bytes.length) },
+    body: JSON.stringify({ name, parents: [parent], description, appProperties: props }),
   });
   const loc = start.headers.get("Location");
   if (!loc) throw new Error("Google Drive did not start the upload.");
-  const up = await (await g(c, loc, { method: "PUT", headers: { "Content-Type": doc.file_type || "application/octet-stream" }, body: bytes })).json();
-  const path = `${ROOT_NAME} / ${section} / ${year} / ${name}`;
-  const upd: Record<string, unknown> = { drive_file_id: up.id, drive_url: up.webViewLink ?? `https://drive.google.com/file/d/${up.id}/view`, drive_path: path };
-  if (!KEEP) upd.file_path = null;
-  const u = await db.from("documents").update(upd).eq("id", doc.id);
-  if (u.error) throw new Error(u.error.message);
-  if (!KEEP) await db.storage.from("records").remove([doc.file_path]);
-  return { id: doc.id, drive_url: upd.drive_url, path };
+  const up = await (await g(c, loc, { method: "PUT", headers: { "Content-Type": type }, body: bytes })).json();
+  return { id: up.id as string, url: (up.webViewLink ?? `https://drive.google.com/file/d/${up.id}/view`) as string };
+}
+
+async function sync(db: any, c: Conn, doc: any) {
+  const date = doc.doc_date || doc.received_on || String(doc.created_at ?? "").slice(0, 10) || new Date().toISOString().slice(0, 10);
+  const section = SECTIONS[doc.link_module ?? ""] ?? SECTIONS.records;
+  const year = date.slice(0, 4);
+  const base = clean([date, doc.ref_no, doc.title].filter(Boolean).join(" – ")).slice(0, 150);
+  const where = async () => folder(c, await folder(c, await root(db, c), section), year);
+  const desc = [doc.ref_no, doc.title, "KIET Records Portal entry " + doc.id].filter(Boolean).join(" | ");
+  const out: Record<string, unknown> = { id: doc.id };
+  let parent: string | null = null;
+
+  if (doc.file_path && !doc.drive_file_id) {
+    const dl = await db.storage.from("records").download(doc.file_path);
+    if (dl.error) throw new Error("Could not read the portal copy: " + dl.error.message);
+    const bytes = new Uint8Array(await dl.data.arrayBuffer());
+    const ext = (doc.file_name ?? doc.file_path).match(/\.[A-Za-z0-9]{1,5}$/)?.[0] ?? "";
+    parent = await where();
+    const up = await put(c, parent, base + ext, bytes, doc.file_type || "application/octet-stream", desc, { kiet_record_id: String(doc.id) });
+    const path = `${ROOT_NAME} / ${section} / ${year} / ${base}${ext}`;
+    const upd: Record<string, unknown> = { drive_file_id: up.id, drive_url: up.url, drive_path: path };
+    if (!KEEP) upd.file_path = null;
+    const u = await db.from("documents").update(upd).eq("id", doc.id);
+    if (u.error) throw new Error(u.error.message);
+    if (!KEEP) await db.storage.from("records").remove([doc.file_path]);
+    out.drive_url = up.url; out.path = path;
+  }
+
+  // Supporting files of the same entry, in the same folder, named after the entry.
+  const { data: extra } = await db.from("document_files").select("*").eq("document_id", doc.id).not("file_path", "is", null).is("drive_file_id", null).order("sort").order("id");
+  let n = 0;
+  for (const x of extra ?? []) {
+    const dl = await db.storage.from("records").download(x.file_path);
+    if (dl.error) throw new Error(`Could not read ${x.file_name}: ` + dl.error.message);
+    const bytes = new Uint8Array(await dl.data.arrayBuffer());
+    parent ??= await where();
+    const name = clean(`${base} – ${x.label || "supporting"} – ${x.file_name ?? "file"}`).slice(0, 200);
+    const up = await put(c, parent, name, bytes, x.file_type || "application/octet-stream", desc + " | supporting file", { kiet_record_id: String(doc.id), kiet_file_id: String(x.id) });
+    const upd: Record<string, unknown> = { drive_file_id: up.id, drive_url: up.url, drive_path: `${ROOT_NAME} / ${section} / ${year} / ${name}` };
+    if (!KEEP) upd.file_path = null;
+    const u = await db.from("document_files").update(upd).eq("id", x.id);
+    if (u.error) throw new Error(u.error.message);
+    if (!KEEP) await db.storage.from("records").remove([x.file_path]);
+    n++;
+  }
+  if (n) out.supporting = n;
+  if (!out.path && !n) out.skipped = doc.drive_file_id ? "already on Drive" : "no file in the portal";
+  return out;
 }
 
 const back = (to: string, q: string) => Response.redirect(to + (to.includes("?") ? "&" : "?") + q, 302);
@@ -202,7 +233,9 @@ Deno.serve(async (req) => {
     if (body.action === "view") {
       const ok = await user.rpc("can_read");
       if (ok.error || ok.data !== true) return json({ error: "Not allowed" }, 403);
-      const d = await db.from("documents").select("drive_file_id, file_name, file_type").eq("id", body.document_id).single();
+      const d = body.file_id
+        ? await db.from("document_files").select("drive_file_id, file_name, file_type").eq("id", body.file_id).single()
+        : await db.from("documents").select("drive_file_id, file_name, file_type").eq("id", body.document_id).single();
       if (d.error || !d.data?.drive_file_id) return json({ error: "This entry has no file on Drive." }, 404);
       const c = await connection(db);
       if (!c) return json({ error: "Google Drive is not connected." }, 503);
@@ -216,11 +249,15 @@ Deno.serve(async (req) => {
     const c = await connection(db);
     if (!c) return json({ error: "Google Drive is not connected yet. An administrator can connect it from Users & Roles." }, 503);
     if (body.pending) {
-      const { data } = await db.from("documents").select("*").not("file_path", "is", null).is("drive_file_id", null).order("id").limit(5);
+      const sf = await db.from("document_files").select("document_id").not("file_path", "is", null).is("drive_file_id", null).limit(200);
+      const sIds = [...new Set((sf.data ?? []).map((r: any) => r.document_id))];
+      const orQ = `and(file_path.not.is.null,drive_file_id.is.null)` + (sIds.length ? `,id.in.(${sIds.join(",")})` : "");
+      const { data } = await db.from("documents").select("*").or(orQ).order("id").limit(5);
       const done: unknown[] = [];
       for (const d of data ?? []) { try { done.push(await sync(db, c, d)); } catch (e) { done.push({ id: d.id, error: String((e as Error).message ?? e) }); } }
       const left = await db.from("documents").select("id", { count: "exact", head: true }).not("file_path", "is", null).is("drive_file_id", null);
-      return json({ ok: true, done, remaining: left.count ?? 0 });
+      const leftS = await db.from("document_files").select("id", { count: "exact", head: true }).not("file_path", "is", null).is("drive_file_id", null);
+      return json({ ok: true, done, remaining: (left.count ?? 0) + (leftS.count ?? 0) });
     }
     const d = await db.from("documents").select("*").eq("id", body.document_id).single();
     if (d.error) return json({ error: "Entry not found" }, 404);
