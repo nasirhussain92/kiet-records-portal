@@ -36,5 +36,6 @@ export async function joinToPdf(files: File[], name: string): Promise<File> {
     }
   }
   const data = await out.save()
-  return new File([data as unknown as BlobPart], name.replace(/\.[^.]+$/, '') + '.pdf', { type: 'application/pdf' })
+  const safe = name.replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().replace(/[-\s.]+$/, '') || 'Document'
+  return new File([data as unknown as BlobPart], safe + '.pdf', { type: 'application/pdf' })
 }

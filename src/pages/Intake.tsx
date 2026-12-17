@@ -63,6 +63,7 @@ export default function Intake() {
       const path = newPath(x)
       const up = await supabase.storage.from('records').upload(path, x, { contentType: x.type || undefined, upsert: false })
       if (up.error) throw up.error
+      if (preUp && preUp !== path) supabase.storage.from('records').remove([preUp])
       setPreUp(path); setPreFor(x)
       const { data, error } = await supabase.functions.invoke('intake-ai', { body: { path, mime: x.type } })
       if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { if (/non-2xx/.test(m)) m = 'the reading service took too long or was busy. Please try again in a minute' } throw new Error(m) }
@@ -87,11 +88,15 @@ export default function Intake() {
     const next = [...files, ...add.filter(x => !files.some(y => y.name === x.name && y.size === x.size))]
     setFiles(next)
     if (!f.title && !attachId) set('title', guessTitle(next[0].name))
-    // Read the first PDF or scan (normally the covering letter) to fill in the details.
-    const first = next.find(canJoin)
-    if (aiOn && first && !ai && !reading && first !== preFor && /pdf|image\//.test(first.type)) readWithAi(first)
     if (inp.current) inp.current.value = ''
   }
+  // Keep the automatic reading on the first PDF or scan in the chosen order (the covering letter).
+  useEffect(() => {
+    const first = files.find(canJoin)
+    if (!aiOn || !first || reading || first === preFor || !/pdf|image\//.test(first.type)) return
+    const t = setTimeout(() => readWithAi(first), 600)
+    return () => clearTimeout(t)
+  }, [files, aiOn])
   const move = (i: number, d: number) => setFiles(x => { const y = [...x]; const j = i + d; if (j < 0 || j >= y.length) return x; [y[i], y[j]] = [y[j], y[i]]; return y })
   const drop = (i: number) => setFiles(x => x.filter((_, k) => k !== i))
   function changeCat(c: string) {
