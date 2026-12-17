@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { Card, CardHead, Btn, Pill, Mono, Sub, Table, Empty } from '../ui'
 import { Icon } from '../icons'
@@ -31,6 +31,14 @@ export default function Intake() {
   const [ai, setAi] = useState<Row | null>(null)
   const [preUp, setPreUp] = useState<string | null>(null)
   const inp = useRef<HTMLInputElement>(null)
+  const [sp] = useSearchParams(); const nav = useNavigate()
+  const attachId = Number(sp.get('attach')) || null
+  const [target, setTarget] = useState<Row | null>(null)
+  useEffect(() => {
+    setTarget(null); if (!attachId) return
+    supabase.from('documents').select('id, ref_no, title, doc_date, issued_by, file_path, drive_file_id, content_text, ai_summary').eq('id', attachId).single().then(({ data }) => setTarget(data ?? null))
+  }, [attachId])
+  const norm = (x: any) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
 
   const loadRecent = () => supabase.from('documents').select('id, ref_no, title, category, doc_date, status, file_path, file_name, file_size, uploaded_by, uploaded_at').not('file_path', 'is', null).order('uploaded_at', { ascending: false }).limit(12).then(({ data }) => setRecent(data ?? []))
@@ -113,6 +121,7 @@ export default function Intake() {
           .catch(e => setDone(d => d && d.id === id ? { ...d, drive: 'err', drive_err: e.message } : d))
       })
       setFile(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
+      if (attachTo && attachId) { setTarget(null); nav('/intake', { replace: true }) }
       loadRecent()
     } catch (e: any) {
       const m = e?.message ?? String(e)
@@ -124,7 +133,12 @@ export default function Intake() {
   return <>
     <div className="row">
       <div className="col-main">
-        <Card><CardHead title="Upload a document" />
+        <Card><CardHead title={attachId ? 'Attach a file to an entry' : 'Upload a document'} />
+          {attachId && (target ? <div className="msg" style={{ marginTop: 0, marginBottom: 12, background: '#EEF6FF' }}>
+            Attaching to: <b>{target.title}</b>{target.ref_no ? <> · <Mono>{target.ref_no}</Mono></> : null}{target.doc_date ? ' · ' + fmtDate(target.doc_date) : ''}
+            {(target.file_path || target.drive_file_id) && <div style={{ marginTop: 6, color: '#9B1C1C' }}>This entry already has a file. Attaching another replaces the link to the earlier one.</div>}
+            <div style={{ marginTop: 6 }}><Link to="/intake" replace>Cancel, upload a new document instead</Link></div>
+          </div> : <div className="msg" style={{ marginTop: 0, marginBottom: 12 }}>Loading the entry…</div>)}
           <div role="button" tabIndex={0} aria-label="Choose a file to upload, or drop it here"
             onClick={() => inp.current?.click()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.current?.click() } }}
             onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files) }}
@@ -142,7 +156,8 @@ export default function Intake() {
             {ai.summary && <p style={{ margin: '6px 0 0' }}>{ai.summary}</p>}
             {Array.isArray(ai.suggestions) && ai.suggestions.length > 0 && <><b style={{ display: 'block', marginTop: 8 }}>Suggested follow-up</b><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{ai.suggestions.map((x: Row, i: number) => <li key={i}><b>{x.action}</b>{x.detail ? ': ' + x.detail : ''}{x.module ? <span className="muted"> ({x.module})</span> : null}</li>)}</ul></>}
           </div>}
-          <div className="form">
+          {attachId && target && ai?.ref_no && target.ref_no && norm(ai.ref_no) !== norm(target.ref_no) && <div className="msg err" style={{ marginTop: 0, marginBottom: 12 }}>Check the file: it reads as <b>{ai.ref_no}</b>, but this entry is <b>{target.ref_no}</b>.</div>}
+          {!attachId && <div className="form">
             <div><label htmlFor="u-c">Type</label><select id="u-c" value={f.category} onChange={e => changeCat(e.target.value)}>{CATS.map(c => <option key={c}>{c}</option>)}</select></div>
             <div><label htmlFor="u-r">Reference No.</label><input id="u-r" value={f.ref_no} onChange={e => set('ref_no', e.target.value)} placeholder="As written on the document" /></div>
             <div className="full"><label htmlFor="u-t">Subject *</label><input id="u-t" value={f.title} onChange={e => set('title', e.target.value)} /></div>
@@ -155,20 +170,20 @@ export default function Intake() {
             {f.link_module && <div><label htmlFor="u-lr">Which one</label><input id="u-lr" value={f.link_ref} onChange={e => set('link_ref', e.target.value)} placeholder="e.g. committee code AC, CONVO-24, a meeting number" /></div>}
             <div className="full"><label htmlFor="u-g">Tags</label><input id="u-g" value={f.tags} onChange={e => set('tags', e.target.value)} placeholder="Separate with ;" /></div>
             <div className="full"><label htmlFor="u-n">Notes</label><textarea id="u-n" rows={3} value={f.notes} onChange={e => set('notes', e.target.value)} placeholder="Gist, action taken, who marked it" /></div>
-          </div>
-          {dup && <div className="msg" style={{ background: '#FFF6E0' }}><b>{dup.ref_no}</b> is already on the register: “{dup.title}”{dup.file_path ? ' (a file is already attached)' : ' (no file attached yet)'}.
+          </div>}
+          {!attachId && dup && <div className="msg" style={{ background: '#FFF6E0' }}><b>{dup.ref_no}</b> is already on the register: “{dup.title}”{dup.file_path ? ' (a file is already attached)' : ' (no file attached yet)'}.
             {!dup.file_path && <> <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => save(dup)}>Attach this file to that entry instead</button></>}</div>}
           {err && <div className="msg err">{err}</div>}
           {done && <div className="msg ok">Uploaded{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · {done.drive === 'ok' ? <button type="button" className="linkbtn" onClick={() => viewDoc({ id: done.id, drive_file_id: 'filed', drive_url: done.drive_url })}>View file</button> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
             <div className="muted" style={{ marginTop: 6, fontSize: 13 }}>{done.drive === 'pending' ? 'Filing on Google Drive…' : done.drive === 'ok' ? 'Filed on Google Drive: ' + done.drive_path : done.drive === 'off' ? 'Google Drive is not connected yet, so the file is kept in the portal for now.' : done.drive === 'err' ? 'Could not file on Google Drive: ' + done.drive_err + '. It stays in the portal; use “Send to Drive” on the File Register.' : ''}</div>
             <div style={{ marginTop: 8 }}><Btn primary icon="search" to={'/doc/' + done.id + '?run=1'}>See what this document affects</Btn></div></div>}
-          <div className="actions"><span style={{ flex: 1 }} /><Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn></div>
+          <div className="actions"><span style={{ flex: 1 }} />{attachId ? <Btn icon="upload" primary disabled={busy || reading || !file || !target} onClick={() => target && save(target)}>{busy ? 'Attaching…' : 'Attach to this entry'}</Btn> : <Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn>}</div>
         </Card>
       </div>
       <aside className="col-side">
         <Card><CardHead title="How it works" />
           <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>The file is kept in the portal's private storage and the entry goes on the File Register at once, visible across the portal.</p>
-          <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>If the reference number is already on the register, you can attach the file to that entry instead of making a second one.</p>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>To add the file of an entry that is already on the register (shown with “—”), use <b>Attach file</b> on that entry in the File Register. If you upload here instead and the reference number matches, you are offered to attach it to that entry.</p>
           <p style={{ margin: 0, lineHeight: 1.6 }}>Only Administrators can delete an upload.</p>
         </Card>
       </aside>
