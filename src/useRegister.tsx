@@ -17,8 +17,14 @@ export function useRegister(regKey: string, perms: Perms) {
   const [qr, setQr] = useState('')
 
   async function load() {
-    const { data, error } = await supabase.from(reg.table).select('*').order(reg.order, { ascending: !!reg.asc, nullsFirst: false })
-    if (error) setErr(error.message); else setRows(data ?? [])
+    // Read in pages: the server returns at most 1000 rows per request.
+    const all: Row[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from(reg.table).select(reg.select ?? '*').order(reg.order, { ascending: !!reg.asc, nullsFirst: false }).order('id', { ascending: false }).range(from, from + 999)
+      if (error) { setErr(error.message); break }
+      all.push(...((data ?? []) as Row[])); if (!data || data.length < 1000) break
+    }
+    setRows(all)
     setLoaded(true)
   }
   useEffect(() => { load() }, [regKey])

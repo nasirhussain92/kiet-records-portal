@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../supabase'
 import { useSearchParams } from 'react-router-dom'
 import { useRegister, type Perms, type Row } from '../useRegister'
 import { Card, Btn, Pill, Mono, Empty } from '../ui'
@@ -7,7 +8,6 @@ import { fmtDate } from '../util'
 import { catTone } from './Dashboard'
 import { viewDoc } from '../drive'
 
-const TEXT = ['ref_no', 'title', 'category', 'issued_by', 'addressed_to', 'tags', 'notes', 'status', 'content_text']
 
 function mark(text: string, words: string[]) {
   if (!words.length || !text) return text
@@ -19,7 +19,7 @@ export default function Documents({ perms }: { perms: Perms }) {
   const [sp, setSp] = useSearchParams()
   const { rows, open, add, modal } = useRegister('documents', perms)
   const [q, setQ] = useState(sp.get('q') ?? '')
-  const [cats, setCats] = useState<string[]>([])
+  const [cats, setCats] = useState<string[]>((sp.get('cat') ?? '').split(',').filter(Boolean))
   const [sts, setSts] = useState<string[]>([])
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -27,16 +27,20 @@ export default function Documents({ perms }: { perms: Perms }) {
 
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const count = (k: string, v: string) => rows.filter(r => (r[k] ?? '—') === v).length
-  const catList = [...new Set(rows.map(r => r.category ?? '—'))].sort()
+  const catList = [...new Set([...rows.map(r => r.category ?? '—'), ...cats])].sort()
   const stList = [...new Set(rows.map(r => r.status ?? '—'))].sort()
-  const hits = useMemo(() => rows.filter(r => {
-    if (cats.length && !cats.includes(r.category ?? '—')) return false
-    if (sts.length && !sts.includes(r.status ?? '—')) return false
-    if (from && (!r.doc_date || r.doc_date.slice(0, 4) < from)) return false
-    if (to && (!r.doc_date || r.doc_date.slice(0, 4) > to)) return false
-    const hay = TEXT.map(k => String(r[k] ?? '')).join(' ').toLowerCase()
-    return words.every(w => hay.includes(w))
-  }), [rows, cats, sts, from, to, q])
+  // Results come from the server (full text of every document, ranked); the list above only feeds the filters.
+  const [hits, setHits] = useState<Row[]>([])
+  const [total, setTotal] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const args = (off: number) => ({ q: q.trim(), cats: cats.length ? cats : null, sts: sts.length ? sts : null, y_from: Number(from) || null, y_to: Number(to) || null, lim: 50, off })
+  useEffect(() => {
+    let live = true; setBusy(true)
+    const t = setTimeout(() => supabase.rpc('search_documents', args(0)).then(({ data }) => { if (!live) return; setHits((data as Row[]) ?? []); setTotal((data as Row[])?.[0]?.total ?? 0); setBusy(false) }), 350)
+    return () => { live = false; clearTimeout(t) }
+  }, [q, cats.join('|'), sts.join('|'), from.length === 4 ? from : '', to.length === 4 ? to : '', rows.length])
+  const more = async () => { setBusy(true); const { data } = await supabase.rpc('search_documents', args(hits.length)); setHits(h => [...h, ...((data as Row[]) ?? [])]); setBusy(false) }
+  const hl = (t?: string | null) => !t ? null : t.split(/<<|>>/).map((p, i) => i % 2 ? <mark key={i}>{p}</mark> : p)
   const tog = (arr: string[], set: (a: string[]) => void, v: string) => set(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v])
   const snippet = (r: Row) => [r.addressed_to && 'To: ' + r.addressed_to, r.issued_by && 'Issued by: ' + r.issued_by, r.notes].filter(Boolean).join(' · ')
 
@@ -63,21 +67,23 @@ export default function Documents({ perms }: { perms: Perms }) {
       </div></Card></aside>
       <div style={{ flex: '999 1 520px', minWidth: 0 }}><Card>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12, paddingBottom: 6, borderBottom: '1px solid var(--line)' }}>
-          <span className="muted" style={{ fontSize: 14 }}><strong style={{ color: 'var(--ink)' }}>{hits.length} {hits.length === 1 ? 'result' : 'results'}</strong> in {rows.length} documents{words.length ? ' · searched titles, references and notes' : ''}</span>
-          <span className="muted">Newest first</span>
+          <span className="muted" style={{ fontSize: 14 }}><strong style={{ color: 'var(--ink)' }}>{busy && !hits.length ? 'Searching…' : `${total} ${total === 1 ? 'result' : 'results'}`}</strong> in {rows.length} documents{words.length ? ' · searched the full text of every document' : ''}</span>
+          <span className="muted">{words.length ? 'Best match first' : 'Newest first'}</span>
         </div>
         {hits.map(r => <article key={r.id} className="result">
           <div className="tags"><Pill tone={catTone(r.category)}>{r.category ?? '—'}</Pill><Pill>{r.status ?? '—'}</Pill><span>{fmtDate(r.doc_date)}</span></div>
-          <button type="button" className="t" onClick={() => open(r)}>{mark(r.title, words)}</button>
+          <button type="button" className="t" onClick={() => open(rows.find(x => x.id === r.id) ?? r)}>{mark(r.title, words)}</button>
           {snippet(r) && <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6, color: '#3D4459' }}>{mark(snippet(r), words)}</p>}
+          {r.snippet && r.snippet.trim() && <p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.6, color: '#5A6275' }}>…{hl(r.snippet)}…</p>}
           <div className="acts">
             {r.ref_no && <Mono>{mark(r.ref_no, words)}</Mono>}
-            <button type="button" onClick={() => open(r)}><Icon n="eye" s={15} />Details{r.ref_no ? ' and QR' : ''}</button>
+            <button type="button" onClick={() => open(rows.find(x => x.id === r.id) ?? r)}><Icon n="eye" s={15} />Details{r.ref_no ? ' and QR' : ''}</button>
             {(r.file_path || r.drive_file_id) && <button type="button" onClick={() => viewDoc(r)}><Icon n="file" s={15} />View file</button>}
             {r.drive_url && <a href={r.drive_url} target="_blank" rel="noreferrer" title={r.drive_path ?? 'Opens only for accounts with access to the Drive folder'}><Icon n="folder" s={15} />Open on Drive</a>}
           </div>
         </article>)}
-        {hits.length === 0 && <Empty>No documents match. Try fewer words or clear the filters.</Empty>}
+        {hits.length < total && <div className="actions"><Btn disabled={busy} onClick={more}>{busy ? 'Loading…' : `Show more (${total - hits.length} left)`}</Btn></div>}
+        {!busy && hits.length === 0 && <Empty>No documents match. Try fewer words or clear the filters.</Empty>}
       </Card></div>
     </div>
     {modal}

@@ -14,7 +14,9 @@ const CATS = REGISTERS.documents.fields.find(f => f.key === 'category')!.options
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx,.pptx'
 const MAX = 25 * 1024 * 1024
 const today = () => new Date().toISOString().slice(0, 10)
-const blank = (): Row => ({ category: 'Incoming letter', title: '', ref_no: '', doc_date: '', received_on: today(), issued_by: '', addressed_to: 'Registrar, KIET', status: 'Received', tags: '', notes: '', link_module: '', link_ref: '' })
+const blank = (): Row => ({ category: 'Incoming letter', title: '', ref_no: '', doc_date: '', received_on: today(), issued_by: '', addressed_to: 'Registrar, KIET', status: 'Received', tags: '', notes: '', link_module: '', link_ref: '', physical_location: '' })
+// Old papers from the archive: a "received" date is only kept when the scan shows a receiving stamp.
+const isOld = (d?: string) => !!d && (Date.now() - Date.parse(d)) / 864e5 > 60
 const guessTitle = (name: string) => name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim()
 
 export default function Intake() {
@@ -26,6 +28,8 @@ export default function Intake() {
   const [stage, setStage] = useState('')
   const [f, setF] = useState<Row>(blank())
   const [dup, setDup] = useState<Row | null>(null)
+  const [others, setOthers] = useState<Row[]>([])   // same reference on another date, or same subject on the same date
+  const [sepOk, setSepOk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [done, setDone] = useState<Row | null>(null)
@@ -38,6 +42,15 @@ export default function Intake() {
   const inp = useRef<HTMLInputElement>(null)
   const [sp] = useSearchParams(); const nav = useNavigate()
   const attachId = Number(sp.get('attach')) || null
+  const box = Number(sp.get('box')) || null
+  const [comp, setComp] = useState<{ from: string; to: string }>({ from: '', to: '' })
+  useEffect(() => {
+    if (!box) return
+    supabase.from('compendium_items').select('page_to, page_from').eq('box', box).order('seq', { ascending: false }).limit(1).then(({ data }) => {
+      const last = data?.[0]; const n = last ? (last.page_to ?? last.page_from ?? 0) + 1 : 1
+      setComp({ from: String(n), to: '' })
+    })
+  }, [box])
   const [target, setTarget] = useState<Row | null>(null)
   useEffect(() => {
     setTarget(null); if (!attachId) return
@@ -46,15 +59,23 @@ export default function Intake() {
   const norm = (x: any) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const set = (k: string, v: string) => setF(x => ({ ...x, [k]: v }))
 
-  const loadRecent = () => supabase.from('documents').select('id, ref_no, title, category, doc_date, status, file_path, file_name, file_size, uploaded_by, uploaded_at').not('file_path', 'is', null).order('uploaded_at', { ascending: false }).limit(12).then(({ data }) => setRecent(data ?? []))
+  const loadRecent = () => supabase.from('documents').select('id, ref_no, title, category, doc_date, status, file_path, file_name, file_size, uploaded_by, uploaded_at, drive_file_id, drive_url').not('uploaded_at', 'is', null).order('uploaded_at', { ascending: false }).limit(12).then(({ data }) => setRecent(data ?? []))
   useEffect(() => { supabase.functions.invoke('intake-ai', { method: 'GET' }).then(({ data }) => setAiOn(!!(data as any)?.key_set)).catch(() => setAiOn(false)) }, [])
   useEffect(() => { loadRecent(); supabase.from('portal_modules').select('key, label').order('sort').then(({ data }) => setModules((data ?? []).map((m: any) => [m.key, m.label]))) }, [])
   useEffect(() => {
-    const r = (f.ref_no ?? '').trim(); setDup(null)
-    if (r.length < 4) return
-    const t = setTimeout(() => supabase.from('documents').select('id, ref_no, title, file_path, status, content_text, ai_summary').ilike('ref_no', r).limit(1).then(({ data }) => setDup(data?.[0] ?? null)), 400)
+    const r = (f.ref_no ?? '').trim(), t0 = String(f.title ?? '').trim(); setDup(null); setOthers([]); setSepOk(false)
+    if (r.length < 4 && !(f.doc_date && t0.length >= 10)) return
+    const t = setTimeout(async () => {
+      const cols = 'id, ref_no, title, doc_date, file_path, drive_file_id, status, content_text, ai_summary'
+      const byRef = r.length >= 4 ? (await supabase.from('documents').select(cols).ilike('ref_no', r).limit(5)).data ?? [] : []
+      const byTitle = f.doc_date && t0.length >= 10 ? (await supabase.from('documents').select(cols).eq('doc_date', f.doc_date).ilike('title', '%' + t0.slice(0, 40).replace(/[%_]/g, ' ') + '%').limit(3)).data ?? [] : []
+      // The same document: same reference with the same (or an unknown) date. Same reference on another date is shown, not blocked.
+      const same = byRef.find(d => !f.doc_date || !d.doc_date || d.doc_date === f.doc_date) ?? byTitle[0] ?? null
+      setDup(same)
+      setOthers([...byRef, ...byTitle].filter((d, i, a) => d.id !== same?.id && a.findIndex(x => x.id === d.id) === i))
+    }, 500)
     return () => clearTimeout(t)
-  }, [f.ref_no])
+  }, [f.ref_no, f.doc_date, f.title])
 
   const newPath = (x: File) => { const d = new Date(), safe = x.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80); return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/intake-${Date.now()}-${safe}` }
   async function readWithAi(x: File) {
@@ -73,7 +94,7 @@ export default function Intake() {
       setF(v => ({ ...v,
         category: cats.includes(r.category) ? r.category : v.category,
         title: r.title || v.title, ref_no: r.ref_no || '', doc_date: r.doc_date || '',
-        received_on: r.received_on || v.received_on, issued_by: r.issued_by || v.issued_by, addressed_to: r.addressed_to || v.addressed_to,
+        received_on: r.received_on || (isOld(r.doc_date) ? '' : v.received_on), issued_by: r.issued_by || v.issued_by, addressed_to: r.addressed_to || v.addressed_to,
         status: ['Received', 'Draft', 'Issued', 'Superseded'].includes(r.status) ? r.status : v.status,
         tags: r.tags || v.tags,
         notes: [r.summary, r.action_required && 'Action: ' + r.action_required, r.deadline && 'Deadline: ' + r.deadline, r.handwritten_notes && 'Marking: ' + r.handwritten_notes].filter(Boolean).join('\n'),
@@ -107,12 +128,12 @@ export default function Intake() {
     setErr('')
     if (!file) { setErr('Choose a file to upload.'); return }
     if (!attachTo && !String(f.title).trim()) { setErr('Enter the subject of the document.'); return }
-    if (!attachTo && dup) { setErr(dup.file_path ? `${dup.ref_no} is already on the register with a file. Change the reference number if this is a different document.` : `${dup.ref_no} is already on the register. Use "Attach this file to that entry instead" above, or change the reference number if this is a different document.`); return }
+    if (!attachTo && dup && !sepOk) { setErr(dup.file_path ? `${dup.ref_no} is already on the register with a file. Change the reference number if this is a different document.` : `${dup.ref_no} is already on the register. Use "Attach this file to that entry instead" above, or change the reference number if this is a different document.`); return }
     setBusy(true)
     try {
       let id = attachTo?.id
       if (!id) {
-        const row: Row = { category: f.category, title: String(f.title).trim(), ref_no: String(f.ref_no).trim() || null, doc_date: f.doc_date || null, received_on: f.category === 'Incoming letter' ? (f.received_on || null) : null, issued_by: f.issued_by || null, addressed_to: f.addressed_to || null, status: f.status, tags: f.tags || null, notes: f.notes || null, link_module: f.link_module || null, link_ref: f.link_ref || null, content_text: ai?.full_text || null, ai_summary: ai?.summary || null, ai_model: ai?.model || null }
+        const row: Row = { category: f.category, title: String(f.title).trim(), ref_no: String(f.ref_no).trim() || null, doc_date: f.doc_date || null, received_on: f.category === 'Incoming letter' ? (f.received_on || null) : null, issued_by: f.issued_by || null, addressed_to: f.addressed_to || null, status: f.status, tags: f.tags || null, notes: f.notes || null, link_module: f.link_module || null, link_ref: f.link_ref || null, physical_location: f.physical_location || null, content_text: ai?.full_text || null, ai_summary: ai?.summary || null, ai_model: ai?.model || null }
         const { data, error } = await supabase.from('documents').insert(row).select('id').single()
         if (error) throw error
         id = data.id
@@ -135,11 +156,20 @@ export default function Intake() {
         const at = await supabase.rpc('attach_file', { p_id: id, p_path: path, p_name: main.name, p_size: main.size, p_type: main.type || null })
         if (at.error) throw at.error
       }
+      const compLabel = box ? `BoG Policies Compendium – Box ${box}` + (comp.from ? `, p. ${comp.from}${comp.to && comp.to !== comp.from ? '–' + comp.to : ''}` : '') : null
+      let compFileId: number | null = null
       for (let k = 0; k < extra.length; k++) {
         const x = extra[k]
         const pth = asSupporting && k === 0 ? path : await upload(x)
-        const ins = await supabase.from('document_files').insert({ document_id: id, label: joinable.length > 1 && x === main ? 'Joined annexures' : null, file_path: pth, file_name: x.name, file_size: x.size, file_type: x.type || null, sort: k })
+        const ins = await supabase.from('document_files').insert({ document_id: id, label: asSupporting && k === 0 && compLabel ? compLabel : joinable.length > 1 && x === main ? 'Joined annexures' : null, file_path: pth, file_name: x.name, file_size: x.size, file_type: x.type || null, sort: k }).select('id').single()
         if (ins.error) throw ins.error
+        if (asSupporting && k === 0) compFileId = ins.data.id
+      }
+      if (box) {
+        const last = await supabase.from('compendium_items').select('seq').eq('box', box).order('seq', { ascending: false }).limit(1)
+        const ci = await supabase.from('compendium_items').insert({ box, seq: (last.data?.[0]?.seq ?? 0) + 1, page_from: Number(comp.from) || null, page_to: Number(comp.to || comp.from) || null, document_id: id, file_id: compFileId, title: attachTo?.title ?? f.title, item_date: (attachTo?.doc_date ?? f.doc_date) || null, item_ref: (attachTo?.ref_no ?? f.ref_no) || null })
+        if (ci.error) throw ci.error
+        const nx = (Number(comp.to || comp.from) || 0) + 1; setComp({ from: nx ? String(nx) : '', to: '' })
       }
       setStage('')
       if (attachTo && ai) {
@@ -148,18 +178,18 @@ export default function Intake() {
         if (!attachTo.ai_summary && ai.summary) { fill.ai_summary = ai.summary; fill.ai_model = ai.model ?? null }
         if (Object.keys(fill).length) await supabase.from('documents').update(fill).eq('id', id)
       }
-      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path, drive: 'pending', joined: joinable.length > 1 ? joinable.length : 0, extra: extra.length, supporting: asSupporting })
+      setDone({ id, title: attachTo?.title ?? f.title, ref_no: attachTo?.ref_no ?? f.ref_no, path, drive: 'pending', joined: joinable.length > 1 ? joinable.length : 0, extra: extra.length, supporting: asSupporting, box })
       driveStatus().then(st => {
         if (!st.connected) { setDone(d => d && d.id === id ? { ...d, drive: 'off' } : d); return }
         sendToDrive(id).then(r => setDone(d => d && d.id === id ? { ...d, drive: 'ok', drive_url: r.drive_url, drive_path: r.path } : d))
           .catch(e => setDone(d => d && d.id === id ? { ...d, drive: 'err', drive_err: e.message } : d))
       })
-      setFiles([]); setPreFor(null); setF(blank()); setDup(null); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
+      setFiles([]); setPreFor(null); setF(blank()); setDup(null); setOthers([]); setSepOk(false); setAi(null); setPreUp(null); if (inp.current) inp.current.value = ''
       if (attachTo && attachId) { setTarget(null); nav('/intake', { replace: true }) }
       loadRecent()
     } catch (e: any) {
       const m = e?.message ?? String(e)
-      setErr(/documents_ref_no_key|duplicate key/.test(m) ? 'This reference number is already on the register. Attach the file to that entry, or change the reference number.' : m)
+      setErr(/documents_ref_date_key|documents_ref_no_key|duplicate key/.test(m) ? 'A document with this reference number and date is already on the register. Attach the file to that entry, or correct the reference or date.' : m)
     } finally { setBusy(false); setStage('') }
   }
 
@@ -167,7 +197,16 @@ export default function Intake() {
   return <>
     <div className="row">
       <div className="col-main">
-        <Card><CardHead title={attachId ? 'Attach a file to an entry' : 'Upload a document'} />
+        <Card><CardHead title={attachId ? 'Attach a file to an entry' : box ? `BoG Policies Compendium · Box ${box}` : 'Upload a document'} />
+          {box && !attachId && <div className="msg" style={{ marginTop: 0, marginBottom: 12, background: '#F3F0FF' }}>
+            Adding pages of <b>Box {box}</b> of the BoG Approved Policies Compendium. Each scan goes on the register as its own document and is listed in the Compendium in page order.
+            If the same document is already on the register, add the scan to that entry instead: it is kept there as the compendium copy and no second entry is made.
+            <div className="form" style={{ marginTop: 8 }}>
+              <div><label htmlFor="c-f">Page from</label><input id="c-f" inputMode="numeric" value={comp.from} onChange={e => setComp({ ...comp, from: e.target.value.replace(/\D/g, '') })} /></div>
+              <div><label htmlFor="c-t">Page to</label><input id="c-t" inputMode="numeric" value={comp.to} onChange={e => setComp({ ...comp, to: e.target.value.replace(/\D/g, '') })} placeholder={comp.from || ''} /></div>
+            </div>
+            <div style={{ marginTop: 6 }}><Link to="/compendium">Back to the Compendium</Link></div>
+          </div>}
           {attachId && (target ? <div className="msg" style={{ marginTop: 0, marginBottom: 12, background: '#EEF6FF' }}>
             Attaching to: <b>{target.title}</b>{target.ref_no ? <> · <Mono>{target.ref_no}</Mono></> : null}{target.doc_date ? ' · ' + fmtDate(target.doc_date) : ''}
             {(target.file_path || target.drive_file_id) && <div style={{ marginTop: 8 }}>This entry already has a file.
@@ -217,14 +256,22 @@ export default function Intake() {
             <div><label htmlFor="u-s">Status</label><select id="u-s" value={f.status} onChange={e => set('status', e.target.value)}>{['Received', 'Draft', 'Issued', 'Superseded'].map(s => <option key={s}>{s}</option>)}</select></div>
             <div><label htmlFor="u-m">Related to</label><select id="u-m" value={f.link_module} onChange={e => set('link_module', e.target.value)}><option value="">—</option>{modules.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
             {f.link_module && <div><label htmlFor="u-lr">Which one</label><input id="u-lr" value={f.link_ref} onChange={e => set('link_ref', e.target.value)} placeholder="e.g. committee code AC, CONVO-24, a meeting number" /></div>}
+            <div className="full"><label htmlFor="u-pl">Paper original kept in</label><input id="u-pl" value={f.physical_location} onChange={e => set('physical_location', e.target.value)} placeholder={box ? `e.g. BoG Policies Compendium, Box ${box}` : 'e.g. File: BoG Meetings 2012–2015, Almirah 3, Registrar Office'} /></div>
             <div className="full"><label htmlFor="u-g">Tags</label><input id="u-g" value={f.tags} onChange={e => set('tags', e.target.value)} placeholder="Separate with ;" /></div>
             <div className="full"><label htmlFor="u-n">Notes</label><textarea id="u-n" rows={3} value={f.notes} onChange={e => set('notes', e.target.value)} placeholder="Gist, action taken, who marked it" /></div>
           </div>}
-          {!attachId && dup && <div className="msg" style={{ background: '#FFF6E0' }}><b>{dup.ref_no}</b> is already on the register: “{dup.title}”{dup.file_path ? ' (a file is already attached)' : ' (no file attached yet)'}.
-            {!dup.file_path && <> <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => save(dup)}>Attach this file to that entry instead</button></>}</div>}
+          {!attachId && dup && <div className="msg" style={{ background: '#FFF6E0' }}>Already on the register: <Link to={'/doc/' + dup.id}>“{dup.title}”</Link>{dup.ref_no ? <> · <Mono>{dup.ref_no}</Mono></> : null}{dup.doc_date ? ' · ' + fmtDate(dup.doc_date) : ''}{(dup.file_path || dup.drive_file_id) ? ' (a file is already attached)' : ' (no file attached yet)'}.
+            <div style={{ marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+              <button type="button" className="linkbtn" disabled={busy || !file} onClick={() => { setAddMode('add'); save(dup) }}>{(dup.file_path || dup.drive_file_id) ? (box ? 'Keep this scan on that entry as its compendium copy' : 'Add this file to that entry as a supporting copy') : 'Attach this file to that entry'}</button>
+              {!sepOk && <button type="button" className="linkbtn" onClick={() => setSepOk(true)}>It is a different document: save it as a separate entry</button>}
+              {sepOk && <span className="muted">Will be saved as a separate entry.</span>}
+            </div></div>}
+          {!attachId && others.length > 0 && <div className="msg" style={{ background: '#F4F6FA' }}>Similar entries on the register (shown so the same paper is not entered twice):
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{others.map(o => <li key={o.id}><Link to={'/doc/' + o.id}>{o.title}</Link>{o.ref_no ? <> · <Mono>{o.ref_no}</Mono></> : null}{o.doc_date ? ' · ' + fmtDate(o.doc_date) : ''}</li>)}</ul></div>}
+          {!attachId && f.doc_date && (f.doc_date < '1995-01-01' || f.doc_date > today()) && <div className="msg err">Check the date: {fmtDate(f.doc_date)} is {f.doc_date > today() ? 'in the future' : 'before KIET existed'}.</div>}
           {stage && <div className="msg">{stage}</div>}
           {err && <div className="msg err">{err}</div>}
-          {done && <div className="msg ok">{done.supporting ? 'Supporting files added' : done.joined ? `Joined ${done.joined} files into one PDF and uploaded` : 'Uploaded'}{done.extra && !done.supporting ? ` (+${done.extra} supporting file${done.extra > 1 ? 's' : ''})` : ''}{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link> · {done.drive === 'ok' ? <button type="button" className="linkbtn" onClick={() => viewDoc({ id: done.id, drive_file_id: 'filed', drive_url: done.drive_url })}>View file</button> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
+          {done && <div className="msg ok">{done.supporting ? 'Supporting files added' : done.joined ? `Joined ${done.joined} files into one PDF and uploaded` : 'Uploaded'}{done.extra && !done.supporting ? ` (+${done.extra} supporting file${done.extra > 1 ? 's' : ''})` : ''}{done.ref_no ? <> · <Mono>{done.ref_no}</Mono></> : null} · “{done.title}” is on the File Register. <Link to={'/register?open=' + done.id}>Open the entry</Link>{done.box ? <> · <Link to={'/compendium?box=' + done.box}>See it in the Compendium</Link></> : null} · {done.drive === 'ok' ? <button type="button" className="linkbtn" onClick={() => viewDoc({ id: done.id, drive_file_id: 'filed', drive_url: done.drive_url })}>View file</button> : <button type="button" className="linkbtn" onClick={() => openFile(done.path)}>View file</button>}
             <div className="muted" style={{ marginTop: 6, fontSize: 13 }}>{done.drive === 'pending' ? 'Filing on Google Drive…' : done.drive === 'ok' ? 'Filed on Google Drive' + (done.drive_path ? ': ' + done.drive_path : '') : done.drive === 'off' ? 'Google Drive is not connected yet, so the file is kept in the portal for now.' : done.drive === 'err' ? 'Could not file on Google Drive: ' + done.drive_err + '. It stays in the portal; use “Send to Drive” on the File Register.' : ''}</div>
             <div style={{ marginTop: 8 }}><Btn primary icon="search" to={'/doc/' + done.id + '?run=1'}>See what this document affects</Btn></div></div>}
           <div className="actions"><span style={{ flex: 1 }} />{attachId ? <Btn icon="upload" primary disabled={busy || reading || !file || !target} onClick={() => target && save(target)}>{busy ? 'Attaching…' : 'Attach to this entry'}</Btn> : <Btn icon="upload" primary disabled={busy || reading || !file} onClick={() => save()}>{busy ? 'Uploading…' : 'Upload and enter on the register'}</Btn>}</div>
@@ -244,7 +291,7 @@ export default function Intake() {
           <td>{r.ref_no ? <Mono>{r.ref_no}</Mono> : <span className="muted">—</span>}</td>
           <td><Link to={'/register?open=' + r.id}><b>{r.title}</b></Link><Sub><Pill>{r.category ?? '—'}</Pill> <Pill>{r.status ?? '—'}</Pill></Sub></td>
           <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.doc_date)}</td>
-          <td><button type="button" className="linkbtn" onClick={() => openFile(r.file_path)}>{r.file_name}</button><Sub>{fmtSize(r.file_size)}</Sub></td>
+          <td><button type="button" className="linkbtn" onClick={() => viewDoc(r)}>{r.file_name}</button><Sub>{fmtSize(r.file_size)}</Sub></td>
           <td style={{ whiteSpace: 'nowrap' }}>{r.uploaded_at ? fmtDate(r.uploaded_at.slice(0, 10)) : ''}<Sub>{r.uploaded_by}</Sub></td>
         </tr>)}
       </Table> : <Empty>Nothing uploaded yet.</Empty>}

@@ -2,25 +2,28 @@
  *  To add a module, see MODULES.md. The only code part is the route-to-module map below. */
 /** Route prefix to module. */
 export const ROUTE_MODULE: [RegExp, string][] = [
-  [/^\/(documents|register|issue|qr|doc\/)/, 'records'], [/^\/policies/, 'policies'], [/^\/forms/, 'forms'],
+  [/^\/(documents|register|issue|qr|doc\/)/, 'records'], [/^\/(policies|compendium)/, 'policies'], [/^\/forms/, 'forms'],
   [/^\/(meetings|committees)/, 'governance'], [/^\/appointments/, 'appointments'], [/^\/accreditation/, 'accreditation'], [/^\/calendars/, 'calendars'],
   [/^\/events/, 'events'], [/^\/convocation/, 'convocation'], [/^\/mous/, 'linkages'], [/^\/navttc/, 'navttc'],
 ]
 export const moduleOf = (path: string) => ROUTE_MODULE.find(([re]) => re.test(path))?.[1]
 
 export type Field = { key: string; label: string; type?: 'text' | 'date' | 'textarea' | 'select' | 'url'; options?: string[]; list?: boolean; required?: boolean; hidden?: boolean }
-export type Register = { table: string; title: string; subtitle: string; order: string; asc?: boolean; fields: Field[] }
+export type Register = { table: string; title: string; subtitle: string; order: string; asc?: boolean; fields: Field[]; select?: string }
 
 export const REGISTERS: Record<string, Register> = {
-  documents: { table: 'documents', title: 'File Register', subtitle: 'Letters, notifications, notices and incoming correspondence with reference numbers', order: 'doc_date', fields: [
+  documents: { table: 'documents', title: 'File Register', subtitle: 'Letters, notifications, notices and incoming correspondence with reference numbers', order: 'doc_date',
+    // The list never loads full texts: search runs on the server (search_documents).
+    select: 'id,ref_no,title,category,doc_date,issued_by,addressed_to,status,drive_url,tags,notes,file_path,file_name,file_size,drive_file_id,drive_path,impact_at,received_on,link_module,link_ref,physical_location,uploaded_at,created_at', fields: [
     { key: 'ref_no', label: 'Reference No.', list: true },
     { key: 'title', label: 'Title / Subject', list: true, required: true },
-    { key: 'category', label: 'Category', type: 'select', options: ['Letter', 'Notification', 'Meeting notice', 'Minutes', 'Office order', 'Policy', 'Incoming letter', 'Report', 'Other'], list: true },
+    { key: 'category', label: 'Category', type: 'select', options: ['Letter', 'Notification', 'Circular', 'Office order', 'Meeting notice', 'Minutes', 'Policy', 'Agreement / MoU', 'Incoming letter', 'Report', 'Other'], list: true },
     { key: 'doc_date', label: 'Date', type: 'date', list: true },
     { key: 'issued_by', label: 'Issued by', list: true },
     { key: 'addressed_to', label: 'Addressed to' },
     { key: 'status', label: 'Status', type: 'select', options: ['Draft', 'Issued', 'Received', 'Superseded', 'Withdrawn'], list: true },
     { key: 'drive_url', label: 'Google Drive link', type: 'url' },
+    { key: 'physical_location', label: 'Paper original kept in' },
     { key: 'tags', label: 'Tags' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ]},

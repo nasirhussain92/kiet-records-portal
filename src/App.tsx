@@ -27,12 +27,13 @@ import Forms from './pages/Forms'
 import Navttc from './pages/Navttc'
 import Intake from './pages/Intake'
 import DocImpact from './pages/DocImpact'
+import Compendium from './pages/Compendium'
 import { moduleOf } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
   ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', '/intake'], ['bell', 'Alerts', null]]],
-  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', null], ['book', 'Policies & Manuals', '/policies'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
+  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', '/notices'], ['book', 'Policies & Manuals', '/policies'], ['folder', 'BoG Policies Compendium', '/compendium'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
   ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation'], ['clock', 'Appointments & Terms', '/appointments']]],
   ['Institution', [['cal', 'Calendars', '/calendars'], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', '/convocation'], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
   ['', [['spark', 'Ask the Records', null]]],
@@ -47,6 +48,7 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/meetings\/.+/, 'Meeting', 'Notice, agenda, attendance and minutes'],
   [/^\/calendars/, 'Calendars', 'Academic calendar, holidays and key dates'],
   [/^\/convocation/, 'Convocation', 'Dates, committees, duties and preparatory meetings'],
+  [/^\/compendium/, 'BoG Approved Policies Compendium', 'The box files of policies compiled on the Board of Governors\' direction, page by page'],
   [/^\/policies/, 'Policies & Manuals', 'Codebook, manuals and every individual policy, with status'],
   [/^\/committees\/.+/, 'Committee', 'Committee workspace: notification, members and meetings'],
   [/^\/committees/, 'Committees', 'Every committee, its members, meetings and minutes'],
@@ -146,6 +148,8 @@ export default function App() {
               <Route path="/" element={<Dashboard perms={perms} />} />
               <Route path="/documents" element={G('/documents', <Documents perms={P('/documents')} />)} />
               <Route path="/register" element={G('/register', <FileRegister perms={P('/register')} />)} />
+              <Route path="/compendium" element={G('/compendium', <Compendium perms={P('/compendium')} canUpload={canUpload} />)} />
+              <Route path="/notices" element={<Navigate to={'/documents?cat=' + encodeURIComponent('Notification,Circular,Office order,Meeting notice')} replace />} />
               <Route path="/policies" element={G('/policies', <Policies perms={P('/policies')} />)} />
               <Route path="/committees" element={G('/committees', <Committees perms={P('/committees')} />)} />
               <Route path="/committees/:code" element={G('/committees/:code', <Committee perms={P('/committees/:code')} />)} />

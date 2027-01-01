@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
     const today = new Date().toISOString().slice(0, 10);
     const back = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
     const [docs, kd, ev, mt, com, pol, mou, acc, conv, links, apps, dl1, dl2] = await Promise.all([
-      db.from("documents").select("id,ref_no,title,category,doc_date,issued_by,status,tags,link_module,link_ref").neq("id", doc.id).order("doc_date", { ascending: false, nullsFirst: false }).limit(300),
+      db.from("documents").select("id,ref_no,title,category,doc_date,issued_by,status,tags,link_module,link_ref").neq("id", doc.id).order("doc_date", { ascending: false, nullsFirst: false }).limit(150),
       db.from("key_dates").select("id,date_from,date_to,title,kind,calendar").gte("date_from", back).order("date_from").limit(200),
       db.from("events").select("id,title,kind,start_date,end_date,venue,partner").gte("start_date", back).limit(100),
       db.from("meetings").select("id,committee_code,meeting_no,meeting_date,status").order("meeting_date", { ascending: false }).limit(60),
@@ -114,13 +114,19 @@ Deno.serve(async (req) => {
       db.from("document_links").select("to_id,relation").eq("from_id", doc.id),
       db.from("document_links").select("from_id,relation").eq("to_id", doc.id),
     ]);
+    // With decades of records the newest entries are not enough: add the entries closest in subject,
+    // from any year, found by full-text search on this document's title and reference.
+    const words = [...new Set(String(doc.title ?? "").toLowerCase().match(/[a-z][a-z-]{3,}/g) ?? [])].filter(w => !["with", "from", "that", "this", "regarding", "notification", "letter", "karachi", "institute", "economics", "technology"].includes(w)).slice(0, 8);
+    const near = words.length ? await db.rpc("search_documents", { q: words.join(" or "), lim: 120, off: 0 }) : { data: [] as any[] };
+    const seen = new Set((docs.data ?? []).map((x: any) => x.id));
+    const nearDocs = ((near.data ?? []) as any[]).filter(x => x.id !== doc.id && !seen.has(x.id)).map(x => ({ id: x.id, ref_no: x.ref_no, title: x.title, category: x.category, doc_date: x.doc_date, issued_by: x.issued_by, status: x.status }));
     const portal = {
-      today, documents: docs.data ?? [], key_dates: kd.data ?? [], events: ev.data ?? [], meetings: mt.data ?? [], committees: com.data ?? [],
+      today, documents: [...(docs.data ?? []), ...nearDocs], key_dates: kd.data ?? [], events: ev.data ?? [], meetings: mt.data ?? [], committees: com.data ?? [],
       policies: pol.data ?? [], mous: mou.data ?? [], accreditation: acc.data ?? [], convocations: conv.data ?? [],
       appointments: apps.data ?? [],
       links_already_recorded: { from_this_document: dl1.data ?? [], to_this_document: dl2.data ?? [] },
       already_decided_for_this_document: links.data ?? [],
-      facts: ["Under the KIET Ordinance 2000 the Chancellor is the Chairman of the Board of Governors (committee code BOG).", "KIET's own reference numbers begin with KIET/ (for example KIET/REG/...)."],
+      facts: ["Under the KIET Ordinance 2000 the Chancellor is the Chairman of the Board of Governors (committee code BOG).", "KIET's own reference numbers now begin with KIET/ (for example KIET/REG/...). Older documents of the institute (PAF-KIET) may carry PAF-KIET/ or other earlier prefixes; those are not mistakes."],
     };
     const me = { id: doc.id, ref_no: doc.ref_no, title: doc.title, category: doc.category, doc_date: doc.doc_date, received_on: doc.received_on, issued_by: doc.issued_by, addressed_to: doc.addressed_to, status: doc.status, tags: doc.tags, notes: doc.notes, summary: doc.ai_summary };
 
@@ -153,9 +159,10 @@ Payload per kind (use these exact keys; dates YYYY-MM-DD):
 - link: {document_id, relation, note|null}  (an existing register entry this document is connected to). relation says what THIS document is to that one: "reply to" | "refers to" | "follow-up of" (this one came after and acts on that one) | "followed up by" (that one came after and acts on this one, e.g. a KIET circular issued because of this letter) | "same subject" | "supersedes"
 Rules:
 - Use only what the document says. Never invent names, numbers or dates. You MAY calculate a date that follows directly from the document (for example a term of "two (02) years" starting on 1 March 2025 ends on 28 February 2027). Mark such a date as calculated (end_basis "calculated", or say "calculated" in the title) and say in the reason how you calculated it.
-- Compare every date that matters with today (${today}). If a term, deadline or validity ends within 90 days of today or has already passed, say so plainly in "understanding", and propose a deadline action for it even if the document itself is old. If the step that follows (renewal, nomination, reply) belongs to KIET, also propose a notice: a short draft letter to start it, addressed to the authority the documents show.
+- ${(() => { const d = doc.doc_date || doc.received_on; const age = d ? (Date.parse(today) - Date.parse(d)) / 864e5 : 0; return age > 548 ? `THIS IS AN ARCHIVE DOCUMENT (dated ${d}, more than 18 months before today). Treat it as history: record what it decided (links, supersede, policy_new/policy_version with status "In force" or "Superseded" as the portal shows, appointment with status "Ended" when its term is over, accreditation, mou with its status then). Do NOT propose calendar, deadline, event, meeting or notice actions for dates that have already passed, and do not ask KIET to act on it now, unless the portal shows the matter is still open today (for example a term or validity that runs beyond today). Before proposing a policy or appointment, check it is not already in the portal (it may have been entered from a later document).` : "This is a current document."; })()}
+- Compare every date that matters with today (${today}). If a term, deadline or validity ends within 90 days of today or has already passed, say so plainly in "understanding", and propose a deadline action for it (for an archive document, only when the term or validity is still running today or ended within the last 90 days). If the step that follows (renewal, nomination, reply) belongs to KIET, also propose a notice: a short draft letter to start it, addressed to the authority the documents show.
 - If the document appoints a person to an office, always propose an appointment action. If that office has a different current holder in appointments, set ends_previous_id.
-- If the document's own reference number looks mistyped (for example a KIET reference that does not begin with KIET/), report it as a clash.
+- If the document's own reference number looks mistyped (for example a current KIET reference that does not begin with KIET/), report it as a clash. Do not report older PAF-KIET style references.
 - Link related documents both ways: a notification that announces or implements another document on the register is its follow-up. Skip links already recorded.
 - Do not propose something the portal already has (check key_dates, events, meetings, policies, mous, documents). If it exists but differs, report it under clashes instead.
 - Do not repeat anything in already_decided_for_this_document.
