@@ -8,6 +8,7 @@ import { fmtSize } from '../files'
 import { KIND_LABEL, applyAction, dismissAction, whereTo } from '../impact'
 import type { Row } from '../useRegister'
 import { WriteUp } from '../WriteUp'
+import { attachDraft, sourceLine } from '../draftLetter'
 
 const long = (k: string) => /body|note|notes|change_note|scope|conditions/.test(k)
 const isDate = (k: string) => /date|_from$|_on$|until/.test(k) && k !== 'calendar'
@@ -43,6 +44,17 @@ function ActionCard({ a, doc, canAct, email, onDone }: { a: Row; doc: Row; canAc
       {a.severity !== 'clash' && <Btn primary disabled={busy} onClick={() => go(() => applyAction(a, doc, p, email))}>{busy ? 'Working…' : 'Apply'}</Btn>}
       {a.severity !== 'clash' && keys.length > 0 && <Btn disabled={busy} onClick={() => setEdit(!edit)}>{edit ? 'Done editing' : 'Edit'}</Btn>}
       <Btn disabled={busy} onClick={() => go(() => dismissAction(a, email))}>{a.severity === 'clash' ? 'Noted' : 'Dismiss'}</Btn>
+    </div>}
+    {done && a.kind === 'notice' && a.status === 'applied' && a.result_id && <div className="actions" style={{ marginTop: 10 }}>
+      <Btn icon="download" disabled={busy} onClick={async () => {
+        setBusy(true); setErr('')
+        try {
+          const { data: e } = await supabase.from('documents').select('file_path, drive_file_id').eq('id', a.result_id).single()
+          const src = sourceLine(doc)
+          if (e && !e.file_path && !e.drive_file_id) await attachDraft(a.result_id, p, src)
+          else { const { buildDraft } = await import('../draftLetter'); const b = await buildDraft(p, src); const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'Draft – ' + (p.title || 'Notice').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 90) + '.docx'; l.click() }
+        } catch (x: any) { setErr(x?.message ?? String(x)) } finally { setBusy(false) }
+      }}>{busy ? 'Working…' : 'Word draft'}</Btn>
     </div>}
     {done && a.decided_by && <Sub>{a.status === 'applied' ? 'Applied' : 'Dismissed'} by {a.decided_by}{a.decided_at ? ' on ' + fmtDate(a.decided_at.slice(0, 10)) : ''}</Sub>}
   </div>

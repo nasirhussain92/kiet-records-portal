@@ -2,6 +2,7 @@
 // Each apply runs as the signed-in user, so module rights (RLS) decide what they may change.
 import { supabase } from './supabase'
 import type { Row } from './useRegister'
+import { attachDraft, sourceLine } from './draftLetter'
 
 export const KIND_LABEL: Record<string, [string, string]> = {
   calendar: ['Calendar entry', 'calendars'], deadline: ['Deadline', 'calendars'], event: ['Event', 'events'],
@@ -75,7 +76,11 @@ export async function applyAction(a: Row, doc: Row, p: Row, email: string): Prom
       result = await one(supabase.from('accreditation').insert(clean({ body: p.body, program: p.program, decision: p.decision, status: p.status, letter_ref: p.letter_ref || doc.ref_no, letter_date: p.letter_date || doc.doc_date, visit_date: p.visit_date, conditions: p.conditions })).select('id').single()); break
     case 'notice':
       result = await one(supabase.from('documents').insert({ category: 'Notification', title: p.title, addressed_to: p.addressed_to || null, status: 'Draft', issued_by: 'Registrar Secretariat, KIET', notes: p.body || null, link_module: doc.link_module || null, link_ref: doc.link_ref || null, tags: 'Draft from ' + src }).select('id').single())
-      if (result) await supabase.from('document_links').insert({ from_id: result, to_id: doc.id, relation: 'follow-up of' })
+      if (result) {
+        await supabase.from('document_links').insert({ from_id: result, to_id: doc.id, relation: 'follow-up of' })
+        // A Word draft in the office letter format, kept on the new entry and downloaded for editing.
+        await attachDraft(result, p, sourceLine(doc))
+      }
       break
     case 'appointment': {
       result = await one(supabase.from('appointments').insert(clean({ office: p.office, holder: p.holder, appointed_by: p.appointed_by, authority: p.authority, term: p.term, start_date: p.start_date, end_date: p.end_date, end_basis: p.end_basis || (p.end_date ? 'stated' : 'open'), status: p.status || 'Current', document_id: doc.id, notes: [p.notes, 'Source: ' + src].filter(Boolean).join('\n') })).select('id').single())
