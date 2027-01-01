@@ -36,7 +36,11 @@ export async function viewDoc(d: { [k: string]: any }, req?: Record<string, unkn
     const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: r.headers.get('content-type') ?? 'application/octet-stream' }))
     if (w) w.location.href = url; else window.location.href = url
   } catch (e: any) {
-    if (w) w.close()
-    if (d.drive_url && confirm(e.message + '\n\nOpen it on Google Drive instead?')) window.open(d.drive_url, '_blank'); else if (!d.drive_url) alert('Could not open the file: ' + e.message)
+    // The portal could not stream the file (e.g. it sits outside the office Drive folder):
+    // go straight to its Drive link in the same tab instead of closing it behind a dialog.
+    if (d.drive_url) { if (w) w.location.href = d.drive_url; else window.open(d.drive_url, '_blank'); return }
+    const msg = 'Could not open the file: ' + (e?.message ?? e)
+    if (w) w.document.body.innerHTML = '<p style="font:15px system-ui;padding:24px;color:#a00">' + msg.replace(/</g, '&lt;') + '</p>'
+    else alert(msg)
   }
 }
