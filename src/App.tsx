@@ -28,12 +28,15 @@ import Navttc from './pages/Navttc'
 import Intake from './pages/Intake'
 import DocImpact from './pages/DocImpact'
 import Compendium from './pages/Compendium'
+import Batch from './pages/Batch'
+import Insights from './pages/Insights'
+import { CollectionsList, CollectionView } from './pages/Collections'
 import { moduleOf } from './config'
 
 type Item = [icon: string, label: string, to: string | null]
 const NAV: [string, Item[]][] = [
-  ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', '/intake'], ['bell', 'Alerts', null]]],
-  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', '/notices'], ['book', 'Policies & Manuals', '/policies'], ['folder', 'BoG Policies Compendium', '/compendium'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
+  ['', [['home', 'Dashboard', '/'], ['upload', 'Upload & Intake', '/intake'], ['docs', 'Batch upload', '/batch'], ['spark', 'Suggestions', '/insights'], ['bell', 'Alerts', null]]],
+  ['Records', [['docs', 'Documents', '/documents'], ['megaphone', 'Notifications & Notices', '/notices'], ['book', 'Policies & Manuals', '/policies'], ['folder', 'BoG Policies Compendium', '/compendium'], ['link', 'Groups', '/collections'], ['file', 'Forms', '/forms'], ['hash', 'File Register', '/register'], ['plus', 'Issue a Number', '/issue']]],
   ['Governance', [['cal', 'Meetings', '/meetings'], ['users', 'Committees', '/committees'], ['award', 'Accreditation', '/accreditation'], ['clock', 'Appointments & Terms', '/appointments']]],
   ['Institution', [['cal', 'Calendars', '/calendars'], ['mic', 'Events & Conferences', '/events'], ['cap', 'Convocation', '/convocation'], ['trophy', 'Achievements', null], ['news', 'Press Gallery', null], ['link', 'Linkages & MoUs', '/mous']]],
   ['', [['spark', 'Ask the Records', null]]],
@@ -58,6 +61,10 @@ const TITLES: [RegExp, string, string][] = [
   [/^\/mous/, 'Linkages & MoUs', 'Agreements with universities, bodies and industry, with terms and renewal dates'],
   [/^\/events/, 'Events & Conferences', 'Conferences, seminars, workshops, guest sessions and sports'],
   [/^\/navttc/, 'NAVTTC', 'Skills-training programs, trades and NSIS candidate lists · restricted'],
+  [/^\/batch/, 'Batch upload', 'Many scans at once: each file is read and entered on the register by itself'],
+  [/^\/insights/, 'Suggestions', 'Groups, new tabs, links, duplicates and gaps the portal noticed across the register'],
+  [/^\/collections\/.+/, 'Group', 'Documents kept together; each stays where it is on the register'],
+  [/^\/collections/, 'Groups', 'Series and subjects kept together'],
   [/^\/intake/, 'Upload & Intake', 'Upload a scan or file and enter it on the File Register'],
   [/^\/doc\//, 'What this document affects', 'Proposed updates across the portal, related documents and clashes'],
   [/^\/users/, 'Users & Roles', 'Who can sign in, and what each person can do'],
@@ -74,6 +81,7 @@ export default function App() {
   const [driveOn, setDriveOn] = useState(false)
   const [q, setQ] = useState('')
   const [mods, setMods] = useState<Record<string, string>>({})
+  const [pins, setPins] = useState<{ id: number; name: string }[]>([])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
@@ -86,6 +94,10 @@ export default function App() {
       .then(({ data }) => { setRole(data?.role ?? 'none'); setName(data?.full_name ?? '') })
     supabase.rpc('my_modules').then(({ data }) => setMods((data as Record<string, string>) ?? {}))
     driveStatus().then(st => setDriveOn(!!st.connected))
+    // Pinned groups appear as their own tabs.
+    const loadPins = () => supabase.from('collections').select('id, name').eq('pinned', true).order('name').then(({ data }) => setPins(data ?? []))
+    loadPins(); window.addEventListener('collections-changed', loadPins)
+    return () => window.removeEventListener('collections-changed', loadPins)
   }, [session])
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
 
@@ -96,7 +108,7 @@ export default function App() {
   const isAdmin = role === 'admin'
   const acc = (m?: string) => isAdmin ? 'edit' : !m ? (role === 'editor' ? 'edit' : 'view') : (mods[m] ?? 'none')
   const canUpload = isAdmin || Object.values(mods).includes('edit')
-  const sees = (path: string) => path === '/intake' ? canUpload : acc(moduleOf(path)) !== 'none'
+  const sees = (path: string) => path === '/intake' || path === '/batch' ? canUpload : acc(moduleOf(path)) !== 'none'
   const P = (path: string) => ({ canWrite: acc(moduleOf(path)) === 'edit', isAdmin })
   const perms = { canWrite: role === 'admin' || role === 'editor', isAdmin }
   const G = (path: string, el: JSX.Element) => sees(path) ? el : <Navigate to="/" />
@@ -117,6 +129,7 @@ export default function App() {
               : <span key={label} className="soon" title="Coming in a later phase"><Icon n={ic} /><span>{label}</span><em>Soon</em></span>)}
           </div>)}
         </div>
+        {pins.length > 0 && sees('/collections') && <div className="nav"><h6>Groups</h6>{pins.map(p => <NavLink key={p.id} to={'/collections/' + p.id}><Icon n="folder" /><span>{p.name}</span></NavLink>)}</div>}
         <div className="nav">
           <h6>Administration</h6>
           {sees('/navttc') ? <NavLink to="/navttc"><Icon n="shield" /><span>NAVTTC</span></NavLink> : null}
@@ -148,6 +161,10 @@ export default function App() {
               <Route path="/" element={<Dashboard perms={perms} />} />
               <Route path="/documents" element={G('/documents', <Documents perms={P('/documents')} />)} />
               <Route path="/register" element={G('/register', <FileRegister perms={P('/register')} />)} />
+              <Route path="/batch" element={canUpload ? <Batch /> : <Navigate to="/" />} />
+              <Route path="/insights" element={G('/insights', <Insights canAct={canUpload} />)} />
+              <Route path="/collections" element={G('/collections', <CollectionsList canAct={canUpload} />)} />
+              <Route path="/collections/:id" element={G('/collections/:id', <CollectionView canAct={canUpload} isAdmin={perms.isAdmin} />)} />
               <Route path="/compendium" element={G('/compendium', <Compendium perms={P('/compendium')} canUpload={canUpload} />)} />
               <Route path="/notices" element={<Navigate to={'/documents?cat=' + encodeURIComponent('Notification,Circular,Office order,Meeting notice')} replace />} />
               <Route path="/policies" element={G('/policies', <Policies perms={P('/policies')} />)} />

@@ -281,6 +281,7 @@ export default function Intake() {
         <Card><CardHead title="How it works" />
           <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>The file is kept in the portal's private storage and the entry goes on the File Register at once, visible across the portal.</p>
           <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>To add the file of an entry that is already on the register (shown with “—”), use <b>Attach file</b> on that entry in the File Register. If you upload here instead and the reference number matches, you are offered to attach it to that entry.</p>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>Many scans at once? Use <Link to="/batch">Batch upload</Link>: each file is read and entered by itself.</p>
           <p style={{ margin: 0, lineHeight: 1.6 }}>Only Administrators can delete an upload.</p>
         </Card>
       </aside>

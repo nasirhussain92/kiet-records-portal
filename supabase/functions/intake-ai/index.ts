@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
     ]);
     const context = {
       modules: mods.data ?? [], committees: coms.data ?? [], convocations: conv.data ?? [],
-      categories: ["Letter", "Notification", "Meeting notice", "Minutes", "Office order", "Policy", "Incoming letter", "Report", "Other"],
+      categories: ["Letter", "Notification", "Circular", "Office order", "Meeting notice", "Minutes", "Policy", "Agreement / MoU", "Incoming letter", "Report", "Other"],
     };
     const prompt = `You are the records clerk of the Registrar Secretariat, Karachi Institute of Economics and Technology (KIET), Karachi.
 Read the attached document and return ONLY JSON with these keys:
@@ -125,10 +125,12 @@ handwritten_notes: any handwritten marking/minute (e.g. marked to whom, by whom,
 link_module: the best matching module key from ${JSON.stringify(context.modules.map((m: any) => m.key))} or null,
 link_ref: the specific item in that module (a committee code from the list, e.g. "AC", a convocation committee code, partner name for an MoU), or null,
 suggestions: array (max 4) of {module, action, detail} describing concrete updates the portal user might make in that module because of this document (e.g. {"module":"governance","action":"Update committee member","detail":"AC clause (i): Additional Secretary U&B, two years from 8 Dec 2026"}),
+documents_in_file: how many separate documents this file holds (1 normally; more if, for example, several unrelated letters were scanned into one PDF; a letter with its own annexures counts as 1),
+documents_note: when documents_in_file is more than 1, a short list of them with their page numbers, else null,
 confidence: number 0-1,
 full_text: the full readable text of the document (typed and printed text; keep line breaks).
 Context (KIET portal): ${JSON.stringify(context)}
-Use only what the document shows. Do not guess reference numbers or dates.`;
+Use only what the document shows. Do not guess reference numbers or dates. The institute was earlier called PAF-KIET; old documents from 2000 onwards may carry that name and PAF-KIET reference numbers. When a file holds several documents, describe the first one in the fields above.`;
 
     let model = "", out: any;
     try { ({ model, out } = await generate([{ inline_data: { mime_type: type, data: b64(buf) } }, { text: prompt }], "none", "read")); }
