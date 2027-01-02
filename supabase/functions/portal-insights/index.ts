@@ -124,7 +124,8 @@ Kinds:
 - other: anything else a records manager would point out (only if useful).
 Rules: use only what the register shows; never invent documents or ids. Prefer a few strong suggestions (at most 12), strongest first. Do not suggest a group that an existing group or tab already covers. An empty list is fine.`;
 
-    const { model, out } = await generate([{ text: prompt }], "low", "insights");
+    // Light models first: the whole run must finish well inside the 100 s a browser request may stay open.
+    const { model, out } = await generate([{ text: prompt }], "none", "insights");
     const ids = new Set(all.map(d => d.id));
     const rows = (out.insights ?? []).slice(0, 12).filter((x: any) => KINDS.includes(x.kind) && x.title).map((x: any) => ({
       kind: x.kind, title: String(x.title).slice(0, 300), detail: x.detail ?? null,

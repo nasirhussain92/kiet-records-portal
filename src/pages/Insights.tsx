@@ -92,13 +92,20 @@ export default function Insights({ canAct }: { canAct: boolean }) {
   }, [])
   async function run() {
     setRunning(true); setMsg('')
+    // The run can take a minute; suggestions are saved as they are made, so the list is also
+    // refreshed while waiting, and the wait is capped so the page never hangs.
+    const before = list.length
+    const poll = setInterval(load, 8000)
     try {
-      const { data, error } = await supabase.functions.invoke('portal-insights', { body: {} })
+      const call = supabase.functions.invoke('portal-insights', { body: {} })
+      const cap = new Promise<{ data: null; error: Error }>(r => setTimeout(() => r({ data: null, error: new Error('timeout') }), 110000))
+      const { data, error } = await Promise.race([call, cap]) as { data: any; error: any }
+      if (error?.message === 'timeout') { await load(); setMsg('Still working on the server; new suggestions will appear here. Refresh in a minute.'); return }
       if (error) { let m = error.message; try { m = (await (error as any).context.json()).error ?? m } catch { /* keep */ } throw new Error(m) }
       const r = data as Row
       setMsg(r.note ?? (r.count ? `${r.count} new suggestion${r.count > 1 ? 's' : ''} from ${r.looked_at} documents.` : `Nothing new to suggest from ${r.looked_at} documents.`))
       load()
-    } catch (e: any) { setMsg('Could not look across the register: ' + (e?.message ?? e)) } finally { setRunning(false) }
+    } catch (e: any) { await load(); setMsg('Could not look across the register: ' + (e?.message ?? e) + (list.length > before ? ' (some suggestions were saved)' : '')) } finally { clearInterval(poll); setRunning(false) }
   }
   const open = list.filter(s => s.status === 'proposed'), old = list.filter(s => s.status !== 'proposed')
   return <>
